@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mzys521/slothy/releases/tag/v0.1.6"><strong>Download Slothy 0.1.6 for Windows x64</strong></a> ·
+  <a href="https://github.com/Mzys521/slothy/releases/tag/v0.1.6.1"><strong>Download Slothy 0.1.6.1 for Windows x64</strong></a> ·
   <a href="docs/releases/0.1.6.1.md#english">0.1.6.1 release notes</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>

@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Mzys521/slothy/releases/tag/v0.1.6"><strong>下载 Slothy 0.1.6 正式版（Windows x64）</strong></a> ·
+  <a href="https://github.com/Mzys521/slothy/releases/tag/v0.1.6.1"><strong>下载 Slothy 0.1.6.1 修复版（Windows x64）</strong></a> ·
   <a href="docs/releases/0.1.6.1.md#简体中文">0.1.6.1 发布说明</a> ·
   <a href="CHANGELOG.md">更新日志</a>
 </p>
