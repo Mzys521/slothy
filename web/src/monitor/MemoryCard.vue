@@ -61,7 +61,7 @@ watch(() => props.focused, value => { expanded.value = !!value }, { immediate: t
       <CopyValue :value="card.id" :label="t('Copy memory ID', '复制记忆 ID') + ' ' + card.id">{{ card.id.slice(0, 8) }}</CopyValue>
       <button type="button" class="monitor-link" @click="emit('graph', card.id)">{{ t('Open in Graph', '在图谱中打开') }}<ArrowUpRight aria-hidden="true" /></button>
     </div>
-    <div v-if="detail?.evidence?.length" class="recall-evidence">
+    <div v-if="detail?.evidence?.length" class="recall-evidence disclosure-surface disclosure-inset">
       <button type="button" :aria-expanded="evidenceOpen" :aria-controls="evidenceId" @click="evidenceOpen = !evidenceOpen">
         <ChevronDown class="monitor-chevron" aria-hidden="true" />{{ t('Original evidence', '原始证据') }} <span>{{ detail.evidence.length }}</span>
       </button>
@@ -94,7 +94,7 @@ meter::-webkit-meter-bar { height: 4px; border: 0; background: var(--line); }
 meter::-webkit-meter-optimum-value { background: var(--accent); border-radius: inherit; }
 meter::-moz-meter-bar { background: var(--accent); }
 .recall-meta { justify-content: space-between; }
-.recall-evidence { border-top: 1px solid var(--line); padding-top: 4px; }
+.recall-evidence { padding: 4px 10px; }
 .recall-evidence > button { display: flex; min-height: 28px; gap: 6px; align-items: center; color: var(--muted); font-size: var(--type-sm); }
 .recall-evidence > button span { font-variant-numeric: tabular-nums; }
 .evidence-fold { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 150ms; }

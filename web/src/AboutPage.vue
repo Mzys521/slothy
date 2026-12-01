@@ -84,42 +84,44 @@ async function restart() {
       <button type="button" class="danger-button" @click="openPurge">{{ t('Clear all local data', '清除所有本地数据') }}</button>
     </section>
 
-    <div v-if="purgeOpen" class="about-modal-backdrop" role="presentation" @click.self="closePurge">
-      <section class="about-modal" role="dialog" aria-modal="true" :aria-label="t('Clear all local data', '清除所有本地数据')" @keydown.esc="closePurge">
-        <h2>{{ t('Delete all local slothy data?', '删除所有本地 Slothy 数据？') }}</h2>
-        <template v-if="!purgeFinished">
-          <ul>
-            <li>{{ t('Conversations, archived turns and attachments', '会话、归档轮次与附件') }}</li>
-            <li>{{ t('Long-term memory, user profiles and knowledge indexes', '长期记忆、用户画像与知识索引') }}</li>
-            <li>{{ t('Databases, checkpoints, WAL/SHM files, caches, logs and local configuration', '数据库、检查点、WAL/SHM 文件、缓存、日志与本地配置') }}</li>
-            <li>{{ t('Provider keys, connector configuration and generated artifacts', '模型密钥、连接器配置与生成产物') }}</li>
-          </ul>
-          <p class="about-danger-note">{{ t('This action is irreversible. External files and workspace folders outside slothy data are not deleted.', '此操作不可恢复；不会删除 Slothy 数据目录之外的外部文件与工作区目录。') }}</p>
-          <label class="about-confirm-field">{{ t('Type', '请输入') }} <strong>确认删除</strong> {{ t('to continue', '以继续') }}
-            <input v-model="confirmation" type="text" autocomplete="off" spellcheck="false" :disabled="purgeBusy" @keydown.enter.prevent>
-          </label>
-          <p v-if="purgeError" role="alert">{{ purgeError }}</p>
-          <div class="about-modal-actions">
-            <button type="button" class="quiet-button" :disabled="purgeBusy" @click="closePurge">{{ t('Cancel', '取消') }}</button>
-            <button type="button" class="danger-button" :disabled="!canPurge" @click="purge">{{ purgeBusy ? t('Clearing…', '正在清除…') : t('Delete everything', '确认删除') }}</button>
-          </div>
-        </template>
-        <template v-else>
-          <p v-if="purgeResult?.ok" role="status">{{ t('All managed local data was removed. Restart slothy to start fresh.', '已清除全部受管本地数据。请重启 Slothy 以全新状态启动。') }}</p>
-          <p v-else role="alert">{{ t('Some data could not be removed.', '部分数据未能清除。') }}</p>
-          <ul v-if="purgeResult?.failed.length">
-            <li v-for="item in purgeResult.failed" :key="item.path"><code>{{ item.path }}</code> — {{ item.error }}</li>
-          </ul>
-          <ul v-if="purgeResult?.remaining.length">
-            <li v-for="item in purgeResult.remaining" :key="item"><code>{{ item }}</code> — {{ t('still exists', '仍存在') }}</li>
-          </ul>
-          <div class="about-modal-actions">
-            <button v-if="purgeResult?.ok" type="button" class="accent-button" @click="restart">{{ t('Restart slothy', '重启 Slothy') }}</button>
-            <button type="button" class="quiet-button" @click="closePurge">{{ t('Close', '关闭') }}</button>
-          </div>
-        </template>
-      </section>
-    </div>
+    <Teleport to="body">
+      <div v-if="purgeOpen" class="about-modal-backdrop" role="presentation" @click.self="closePurge">
+        <section class="about-modal disclosure-surface" role="dialog" aria-modal="true" :aria-label="t('Clear all local data', '清除所有本地数据')" @keydown.esc="closePurge">
+          <h2>{{ t('Delete all local slothy data?', '删除所有本地 Slothy 数据？') }}</h2>
+          <template v-if="!purgeFinished">
+            <ul>
+              <li>{{ t('Conversations, archived turns and attachments', '会话、归档轮次与附件') }}</li>
+              <li>{{ t('Long-term memory, user profiles and knowledge indexes', '长期记忆、用户画像与知识索引') }}</li>
+              <li>{{ t('Databases, checkpoints, WAL/SHM files, caches, logs and local configuration', '数据库、检查点、WAL/SHM 文件、缓存、日志与本地配置') }}</li>
+              <li>{{ t('Provider keys, connector configuration and generated artifacts', '模型密钥、连接器配置与生成产物') }}</li>
+            </ul>
+            <p class="about-danger-note">{{ t('This action is irreversible. External files and workspace folders outside slothy data are not deleted.', '此操作不可恢复；不会删除 Slothy 数据目录之外的外部文件与工作区目录。') }}</p>
+            <label class="about-confirm-field">{{ t('Type', '请输入') }} <strong>确认删除</strong> {{ t('to continue', '以继续') }}
+              <input v-model="confirmation" type="text" autocomplete="off" spellcheck="false" :disabled="purgeBusy" @keydown.enter.prevent>
+            </label>
+            <p v-if="purgeError" role="alert">{{ purgeError }}</p>
+            <div class="about-modal-actions">
+              <button type="button" class="quiet-button" :disabled="purgeBusy" @click="closePurge">{{ t('Cancel', '取消') }}</button>
+              <button type="button" class="danger-button" :disabled="!canPurge" @click="purge">{{ purgeBusy ? t('Clearing…', '正在清除…') : t('Delete everything', '确认删除') }}</button>
+            </div>
+          </template>
+          <template v-else>
+            <p v-if="purgeResult?.ok" role="status">{{ t('All managed local data was removed. Restart slothy to start fresh.', '已清除全部受管本地数据。请重启 Slothy 以全新状态启动。') }}</p>
+            <p v-else role="alert">{{ t('Some data could not be removed.', '部分数据未能清除。') }}</p>
+            <ul v-if="purgeResult?.failed.length">
+              <li v-for="item in purgeResult.failed" :key="item.path"><code>{{ item.path }}</code> — {{ item.error }}</li>
+            </ul>
+            <ul v-if="purgeResult?.remaining.length">
+              <li v-for="item in purgeResult.remaining" :key="item"><code>{{ item }}</code> — {{ t('still exists', '仍存在') }}</li>
+            </ul>
+            <div class="about-modal-actions">
+              <button v-if="purgeResult?.ok" type="button" class="accent-button" @click="restart">{{ t('Restart slothy', '重启 Slothy') }}</button>
+              <button type="button" class="quiet-button" @click="closePurge">{{ t('Close', '关闭') }}</button>
+            </div>
+          </template>
+        </section>
+      </div>
+    </Teleport>
   </main>
 </template>
 
@@ -129,11 +131,12 @@ async function restart() {
 .about-danger p { max-width: 680px; color: var(--muted); line-height: 1.6; }
 .danger-button { padding: 8px 14px; border: 1px solid #c23d40; border-radius: var(--radius); background: transparent; color: #c23d40; font: inherit; cursor: pointer; }
 .danger-button:disabled { cursor: not-allowed; opacity: .55; }
-.about-modal-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 45%); }
-.about-modal { width: min(560px, 100%); max-height: 80dvh; overflow: auto; padding: 22px; border-radius: var(--radius-surface); background: var(--surface); color: var(--ink); box-shadow: 0 20px 60px rgb(0 0 0 / 28%); }
+.about-modal-backdrop { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; padding: 24px; background: color-mix(in srgb, var(--canvas) 74%, transparent); }
+.about-modal { width: min(560px, 100%); max-height: 80dvh; overflow: auto; padding: 22px; }
 .about-modal h2 { margin-top: 0; font-size: var(--type-section); }
 .about-modal ul { padding-left: 18px; line-height: 1.8; }
-.about-danger-note { color: #c23d40; font-weight: 500; }
+.about-danger-note { color: var(--danger); font-weight: 500; }
+.about-modal .danger-button { border-color: var(--danger); color: var(--danger); }
 .about-confirm-field { display: grid; gap: 6px; margin: 14px 0; }
 .about-confirm-field input { padding: 8px 10px; border: 1px solid var(--strong-line); border-radius: var(--radius); background: var(--canvas); color: var(--ink); font: inherit; }
 .about-modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }

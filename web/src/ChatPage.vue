@@ -1026,7 +1026,7 @@ function onComposerKey(event: KeyboardEvent) {
               </button>
               <div class="activity-collapse" :class="{ 'activity-expanded': showActivity(turn) }" :inert="!showActivity(turn)">
                 <div class="activity-inner">
-                  <div class="activity-trace">
+                  <div class="activity-trace disclosure-surface disclosure-inset">
                     <RunActivityTrace :items="turn.activity ?? []" :metrics="turn.metrics" :interrupted="Boolean(turn.serverError && !workRunning(turn))" />
                     <p v-if="workRunning(turn) && !turn.activity?.length" class="tool-line"><LoaderCircle class="loading-icon" />{{ t('Waiting for the Agent', '等待 Agent 返回') }}</p>
                     <p v-for="decision in turn.activity?.length ? [] : turn.toolDecisions" :key="decision.id" class="tool-line">
@@ -1065,7 +1065,7 @@ function onComposerKey(event: KeyboardEvent) {
               <strong>{{ call.name }}</strong>
               <span v-if="callRisk(call)" class="tool-review-risk" :class="{ 'tool-risk-danger': irreversibleCall(call) }"> · {{ riskLabel(callRisk(call), t) }}<strong v-if="irreversibleCall(call)"> · {{ t('High risk · Irreversible', '高危 · 不可逆') }}</strong></span>
               <p v-if="call.review_hint">{{ call.review_hint }}</p>
-              <details><summary>{{ t('View arguments', '查看参数') }}</summary><pre>{{ JSON.stringify(call.arguments, null, 2) }}</pre></details>
+              <details class="disclosure-surface"><summary>{{ t('View arguments', '查看参数') }}</summary><pre>{{ JSON.stringify(call.arguments, null, 2) }}</pre></details>
             </li>
           </ul>
           <div class="tool-review-actions">

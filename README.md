@@ -7,7 +7,7 @@
 <p align="center"><em>Small Steps Toward A Better Future · 小步迭代，迈向更好未来</em></p>
 
 <p align="center">
-  <img alt="version 0.1.6" src="https://img.shields.io/badge/version-0.1.6-60DD06" />
+  <img alt="source version 0.1.6.1" src="https://img.shields.io/badge/source-0.1.6.1-60DD06" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-95611F" />
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB" />
   <img alt="electron" src="https://img.shields.io/badge/electron-45-47848F" />
@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/Mzys521/slothy/releases/tag/v0.1.6"><strong>Download Slothy 0.1.6 for Windows x64</strong></a> ·
-  <a href="docs/releases/0.1.6.md#english">Release notes</a> ·
+  <a href="docs/releases/0.1.6.1.md#english">0.1.6.1 release notes</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -129,12 +129,12 @@ See the [0.1.6 release notes](docs/releases/0.1.6.md#english) for upgrade and in
 - **Connectors** — configure and test MCP servers over stdio, Streamable HTTP,
   or SSE. Create Skills with Markdown and reference files. Import existing JSON
   and ZIP files and inspect tool definitions. Agent calls to imported tools require approval.
-- **Message previews & copy** — SVG/HTML previews fill the conversation width with
-  content-driven height and follow the live theme; per-message copy uses the
-  native clipboard bridge with browser fallback.
-- **Appearance** — Slothy green by default, a persistent custom accent with HEX
-  validation and readable light/dark contrast, plus a language switch on the
-  welcome screen.
+- **Message previews & copy** — SVG/HTML previews follow the active theme and
+  typography. Tall HTML previews scroll within the conversation. Per-message
+  copy uses the native clipboard bridge with browser fallback.
+- **Appearance** — visually set background, accent, and text colors for light
+  and dark mode, choose a preset or Windows font, and adjust the font size with
+  a live preview. Hide or resize the sidebar from the workspace.
 - **Long-term memory V3** — the background model extracts typed concepts and
   evidence-backed directed facts; per-session frequency dedupes and strengthens them
   (`f/(f+4)`). SQLite FTS5, aliases and one-hop relation recall need no embedding
@@ -257,6 +257,7 @@ npm run production:audit                  # packaged-asset allowlist audit
 | Architecture | [architecture.md](docs/architecture.md) | [architecture.zh-CN.md](docs/architecture.zh-CN.md) |
 | Getting started | [getting-started.md](docs/getting-started.md) | [getting-started.zh-CN.md](docs/getting-started.zh-CN.md) |
 | API reference | [api.md](docs/api.md) | [api.zh-CN.md](docs/api.zh-CN.md) |
+| 0.1.6.1 release notes | [English](docs/releases/0.1.6.1.md#english) | [简体中文](docs/releases/0.1.6.1.md#简体中文) |
 | 0.1.6 release notes | [English](docs/releases/0.1.6.md#english) | [简体中文](docs/releases/0.1.6.md#简体中文) |
 | Brand guidelines | [brand.md](docs/brand.md) | [brand.md](docs/brand.md#中文) |
 | Changelog | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.md](CHANGELOG.md) |

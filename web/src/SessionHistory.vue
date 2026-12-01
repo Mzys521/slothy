@@ -184,12 +184,13 @@ async function change(action: () => Promise<void>) {
       </li>
       </ul>
     </section>
-    <section v-if="pending" class="history-confirm" role="group" :aria-label="t('Confirm deletion', '确认删除')">
+    <section v-if="pending" class="history-confirm" :class="archived ? 'disclosure-surface disclosure-inset' : undefined"
+      role="group" :aria-label="t('Confirm deletion', '确认删除')">
       <p>{{ t('Permanently delete this session?', '永久删除此会话？') }} <strong>{{ pending.title }}</strong></p>
       <div><button type="button" class="quiet-button" @click="pending = undefined">{{ t('Cancel', '取消') }}</button><button type="button" class="accent-button" :disabled="busy" @click="change(() => deleteSession(pending!.id))">{{ t('Delete', '删除') }}</button></div>
     </section>
     <p v-if="error" class="history-empty" role="alert">{{ error }}</p>
-    <section v-if="preview" class="archive-preview" :aria-label="t('Archived conversation', '归档对话')">
+    <section v-if="preview" class="archive-preview disclosure-surface" :aria-label="t('Archived conversation', '归档对话')">
       <h2>{{ preview.session.title || t('Untitled session', '未命名会话') }}</h2>
       <article v-for="(turn, index) in preview.items" :key="index">
         <strong>{{ t('You', '你') }}</strong><MarkdownText :text="turn.message" />
@@ -206,3 +207,7 @@ async function change(action: () => Promise<void>) {
     </section>
   </div>
 </template>
+
+<style scoped>
+.history-confirm.disclosure-surface { margin-block: 8px; padding: 10px 12px; }
+</style>

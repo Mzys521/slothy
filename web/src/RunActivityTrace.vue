@@ -95,7 +95,7 @@ function icon(entry: RunActivity) {
 
 <template>
   <div v-for="entry in items" :key="entry.id">
-    <details v-if="entry.kind === 'tool'" class="trace-tool">
+    <details v-if="entry.kind === 'tool'" class="trace-tool disclosure-surface">
       <summary class="tool-line">
         <ChevronRight class="trace-chevron" aria-hidden="true" />
         <component :is="icon(entry)" :class="['trace-status', status(entry), { 'loading-icon': status(entry) === 'running' }]" aria-hidden="true" />
@@ -115,7 +115,7 @@ function icon(entry: RunActivity) {
               <span v-else>{{ artifact.name }}</span> · {{ artifact.bytes }} B <code>{{ artifact.rel_path }}</code>
             </li>
           </ul>
-          <details><summary>{{ t('Structured result', '结构化结果') }}</summary><pre>{{ entry.result }}</pre></details>
+          <details class="disclosure-surface disclosure-inset"><summary>{{ t('Structured result', '结构化结果') }}</summary><pre>{{ entry.result }}</pre></details>
         </template>
         <div v-else-if="entry.result != null">{{ t('Tool result', '工具返回') }}<pre>{{ entry.result }}</pre></div>
       </div>
@@ -126,15 +126,16 @@ function icon(entry: RunActivity) {
     </div>
   </div>
   <p v-if="downloadError" role="status">{{ downloadError }}</p>
-  <details v-if="metrics?.tools?.length" class="trace-tool-metrics">
+  <details v-if="metrics?.tools?.length" class="trace-tool-metrics disclosure-surface">
     <summary>{{ t('Tool measurements', '工具度量') }}</summary>
     <dl><template v-for="metric in metrics.tools" :key="metric.name"><dt>{{ metric.name }}</dt><dd>{{ metricSummary(metric, t) }}</dd></template></dl>
   </details>
 </template>
 
 <style scoped>
-.trace-tool summary { cursor: pointer; list-style: none; }
-.trace-tool summary::-webkit-details-marker { display: none; }
+.trace-tool { margin-block: 4px; }
+.trace-tool > summary { list-style: none; }
+.trace-tool > summary::-webkit-details-marker { display: none; }
 .trace-chevron { flex: 0 0 14px; }
 .trace-tool[open] .trace-chevron { transform: rotate(90deg); }
 .trace-tool-name { overflow-wrap: anywhere; }

@@ -77,7 +77,7 @@
 .onboarding-add-model { display: inline-flex; width: fit-content; align-items: center; gap: 5px; padding: 3px 0; background: transparent; border: 0; color: var(--onboarding-muted); font-size: var(--type-sm); }
 .onboarding-add-model svg { width: 14px; height: 14px; }
 .onboarding-model-hint { color: var(--onboarding-muted); font-size: var(--type-sm); line-height: 1.7; }
-.onboarding-model-editor { display: grid; gap: 13px; padding: 16px; border-radius: 14px; background: color-mix(in srgb, var(--neutral) 60%, transparent); }
+.onboarding-model-editor { display: grid; gap: 13px; padding: 16px; }
 .onboarding-model-editor-actions { display: flex; justify-content: flex-end; align-items: center; gap: 14px; }
 .onboarding-add-confirm { border: 0; border-radius: 9px; background: var(--surface); padding: 8px 12px; color: var(--ink); font-size: var(--type-sm); }
 .onboarding-inline-error { padding: 11px 13px; border: 0; border-radius: 12px; background: color-mix(in srgb, var(--danger) 9%, transparent); color: light-dark(#9b3038, #f4afb3); font-size: var(--type-sm); line-height: 1.7; overflow-wrap: anywhere; }

@@ -15,7 +15,7 @@ const json = computed(() => JSON.stringify(props.call.context, null, 2))
 const failed = computed(() => ['failed', 'error'].includes(props.call.status ?? ''))
 </script>
 <template>
-  <details class="monitor-card model-call">
+  <details class="model-call disclosure-surface">
     <summary>
       <span class="call-heading"><small v-if="number != null">{{ t('Call', '调用') }} {{ number }}</small><strong>{{ call.model || call.provider || '—' }}</strong></span>
       <span class="monitor-badge" :data-state="failed ? 'failed' : call.status">{{ failed ? 'error' : call.status ?? '—' }}</span>
@@ -27,13 +27,13 @@ const failed = computed(() => ['failed', 'error'].includes(props.call.status ?? 
       <div><dt>{{ t('Parameters', '参数') }}</dt><dd><code>{{ JSON.stringify(call.parameters ?? {}) }}</code></dd></div>
       <div><dt>{{ t('Tools', '工具数') }}</dt><dd>{{ call.tools?.count ?? '—' }} <small v-if="call.tools?.schema_tokens != null">· {{ call.tools.schema_tokens }} {{ t('est. tokens', '估算 Token') }}</small></dd></div>
     </dl>
-    <details v-if="json" class="call-context"><summary><ChevronDown class="monitor-chevron" aria-hidden="true" />{{ t('Context JSON', '上下文 JSON') }}</summary>
+    <details v-if="json" class="call-context disclosure-surface disclosure-inset"><summary><ChevronDown class="monitor-chevron" aria-hidden="true" />{{ t('Context JSON', '上下文 JSON') }}</summary>
       <CopyValue :value="json" :label="t('Copy context JSON', '复制上下文 JSON')">{{ t('Copy JSON', '复制 JSON') }}</CopyValue><pre>{{ json }}</pre>
     </details>
   </details>
 </template>
 <style scoped>
-.model-call { min-width: 0; }
+.model-call { padding: 14px; }
 summary { display: flex; align-items: center; gap: 8px; list-style: none; }
 summary::-webkit-details-marker { display: none; }
 .call-heading { display: grid; flex: 1; min-width: 0; }
@@ -45,7 +45,6 @@ summary::-webkit-details-marker { display: none; }
 dl { display: grid; gap: 7px; border-top: 1px solid var(--line); padding-block: 10px; margin-top: 12px; }
 dl > div { display: grid; grid-template-columns: minmax(60px, 24%) minmax(0, 1fr); align-items: baseline; gap: 8px; }
 dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
-.call-context { border-top: 1px solid var(--line); padding-top: 7px; }
 .call-context summary { color: var(--muted); min-height: 30px; font-size: var(--type-sm); }
-.call-context pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; border-radius: 6px; background: var(--canvas); font-size: var(--type-sm); }
+.call-context pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 8px; border-radius: var(--radius); background: var(--neutral); font-size: var(--type-sm); }
 </style>

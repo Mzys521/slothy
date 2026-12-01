@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { Archive, BookOpen, Copy, Ellipsis, Folder, FolderOpen, FolderPlus, GitFork, MessageCirclePlus, MessageSquare, Network, PanelLeft, Pin, PinOff, Plug, Plus, Settings, SquarePen, Trash2, UserRound } from 'lucide-vue-next'
+import { Archive, BookOpen, Copy, Ellipsis, Folder, FolderOpen, FolderPlus, GitFork, MessageCirclePlus, MessageSquare, Network, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Plug, Plus, Settings, SquarePen, Trash2, UserRound } from 'lucide-vue-next'
 import ChatPage from './ChatPage.vue'
 import MemoryPage from './MemoryPage.vue'
 import ServerCollection from './ServerCollection.vue'
@@ -22,6 +22,7 @@ import { activeSession, activeWorkspace, archiveSession, cleanupConflict, cleanu
 import { t, zh } from './preferences'
 import { threadPath, workRequest } from './workApi'
 import { copyText } from './clipboard'
+import { minimumSidebarWidth, useSidebarLayout } from './useSidebarLayout'
 
 const account = [
   { id: 'account', en: 'My profile', zh: '用户主页', icon: UserRound },
@@ -53,8 +54,14 @@ const graphNode = ref('')
 const profileMenu = ref(false)
 const profileArea = ref<HTMLElement>()
 const profileButton = ref<HTMLButtonElement>()
-const sidebarOpen = ref(false)
+const sidebarToggle = ref<HTMLButtonElement>()
 const sidebar = ref<HTMLElement>()
+const {
+  sidebarWidth, widthLimit, narrow: narrowLayout, visible: sidebarVisible,
+  drawerOpen: sidebarDrawerOpen, resizing: sidebarResizing,
+  closeDrawer, toggleSidebar, startResize, resizeByKey,
+} = useSidebarLayout()
+const sidebarToggleLabel = computed(() => sidebarVisible.value ? t('Hide sidebar', '隐藏侧栏') : t('Show sidebar', '显示侧栏'))
 const expandedWorkspaces = ref(new Set<string>())
 const workspaceDialog = ref<HTMLDialogElement>()
 const workspaceDraft = ref('')
@@ -132,6 +139,24 @@ function sessionTitle(item: Session) {
 }
 watch(page, () => { profileMenu.value = false })
 
+function dismissSidebarDrawer() {
+  if (!sidebarDrawerOpen.value) return
+  const restoreFocus = sidebar.value?.contains(document.activeElement)
+  closeDrawer()
+  if (restoreFocus) sidebarToggle.value?.focus()
+}
+
+function toggleNavigation() {
+  closeRowMenu()
+  profileMenu.value = false
+  toggleSidebar()
+  if (sidebarDrawerOpen.value) {
+    void nextTick(() => {
+      if (sidebarDrawerOpen.value) sidebar.value?.querySelector<HTMLElement>('.brand')?.focus()
+    })
+  }
+}
+
 /**
  * Switch the active page and keep the URL hash in sync.
  * 切换当前页面并同步 URL hash。
@@ -142,7 +167,7 @@ function navigate(target: Page) {
   page.value = target
   if (location.hash !== '#' + target) location.hash = target
   profileMenu.value = false
-  sidebarOpen.value = false
+  dismissSidebarDrawer()
 }
 /** Sync the page state from the current URL hash. / 根据当前 URL hash 同步页面状态。 */
 function updateRoute() {
@@ -163,13 +188,13 @@ function finishOnboarding() {
   url.hash = 'workspace'
   history.replaceState(history.state, '', url)
   page.value = 'workspace'
-  profileMenu.value = false; sidebarOpen.value = false
+  profileMenu.value = false; closeDrawer()
 }
 // Close other overlays when onboarding becomes visible.
 // 引导层显示时关闭其他浮层。
 watch(onboardingOpen, open => {
   if (!open) return
-  profileMenu.value = false; sidebarOpen.value = false; closeRowMenu()
+  profileMenu.value = false; closeDrawer(); closeRowMenu()
   if (workspaceDialog.value?.open) workspaceDialog.value.close()
 })
 /**
@@ -457,7 +482,7 @@ async function copySessionId(item: Session) {
  * @param event - Keydown event from the window. / 窗口上的键盘事件。
  */
 function onGlobalKey(event: KeyboardEvent) {
-  if (onboardingBlocking.value) return
+  if (onboardingBlocking.value || event.defaultPrevented) return
   if (event.key === 'Escape') {
     if (rowMenu.value) {
       closeRowMenu(true)
@@ -465,7 +490,7 @@ function onGlobalKey(event: KeyboardEvent) {
     }
     if (profileMenu.value) profileButton.value?.focus()
     profileMenu.value = false
-    sidebarOpen.value = false
+    if (!workspaceDialog.value?.open) dismissSidebarDrawer()
   }
 }
 /**
@@ -478,7 +503,7 @@ function closeOutside(event: PointerEvent) {
   const target = event.target as Node
   if (rowMenuPanel.value?.contains(target)) return
   if (!rowMenu.value?.anchor.contains(target)) closeRowMenu()
-  if (!workspaceDialog.value?.open && !sidebar.value?.contains(target)) sidebarOpen.value = false
+  if (!workspaceDialog.value?.open && !sidebar.value?.contains(target) && !sidebarToggle.value?.contains(target)) dismissSidebarDrawer()
   if (!profileArea.value?.contains(target)) profileMenu.value = false
 }
 /** Load workspaces and sessions, surfacing failures beside the sidebar. / 加载工作区与会话，失败时在侧边栏提示。 */
@@ -516,96 +541,111 @@ onUnmounted(() => {
 <template>
   <TitleBar />
   <OnboardingOverlay :open="onboardingOpen" :desktop="isDesktop" :preview="onboardingPreview" @visibility="onboardingVisible = $event" @complete="finishOnboarding" />
-  <div class="app-shell" :class="{ 'desktop-shell': isDesktop }" :inert="onboardingBlocking">
-    <aside ref="sidebar" class="sidebar" :class="{ 'sidebar-expanded': sidebarOpen }" :aria-label="t('Navigation', '导航')">
-      <a class="brand" href="#workspace" aria-label="slothy" @click.prevent="navigate('workspace')">
-        <BrandWordmark />
-      </a>
-      <button type="button" class="sidebar-new" :disabled="!workspaces.length" :aria-label="t('New session', '新建会话')" :title="t('New session', '新建会话')" @click="startChat()">
-        <Plus aria-hidden="true" /><span>{{ t('New session', '新建会话') }}</span>
-      </button>
-      <button type="button" class="sidebar-mobile-toggle sidebar-icon" :aria-expanded="sidebarOpen" aria-controls="sidebar-tree" :aria-label="t('Workspace sessions', '工作区会话')" @click="sidebarOpen = !sidebarOpen">
-        <PanelLeft aria-hidden="true" />
-      </button>
-      <nav id="sidebar-tree" class="sidebar-tree" :aria-label="t('Workspace sessions', '工作区会话')" @scroll="closeRowMenu()">
-        <div class="sidebar-tree-heading">
-          <p class="sidebar-label">{{ t('Workspaces', '工作区') }}</p>
-          <button type="button" class="sidebar-icon" :aria-label="t('New workspace', '新建工作区')" :title="t('New workspace', '新建工作区')" @click="showWorkspaceDialog()"><FolderPlus aria-hidden="true" /></button>
-        </div>
-        <div v-if="workspaceLoadError" class="sidebar-action-notice">
-          <p role="alert">{{ workspaceLoadError }}</p>
-          <button type="button" class="text-link" @click="loadWorkspaces">{{ t('Retry', '重试') }}</button>
-        </div>
-        <div v-for="workspace in workspaceTree" :key="workspace.id" class="sidebar-folder">
-        <details :open="expandedWorkspaces.has(workspace.id)">
-          <summary class="sidebar-workspace" @click.prevent="toggleWorkspace(workspace.id)">
-            <component :is="expandedWorkspaces.has(workspace.id) ? FolderOpen : Folder" class="sidebar-workspace-icon"
-              :class="{ 'has-current-session': expandedWorkspaces.has(workspace.id) && workspace.hasCurrentSession }" aria-hidden="true" />
-            <span :title="workspaceName(workspace.id) + '\n' + workspaceDirectory(workspace.id)">{{ workspaceName(workspace.id) }}</span>
-          </summary>
-          <div class="sidebar-branches">
-              <ul class="sidebar-branch">
-                <li v-if="!workspace.items.length" class="sidebar-empty">{{ t('No sessions yet', '暂无会话') }}</li>
-                <li v-for="item in workspace.items" :key="item.id" class="sidebar-session-row">
-                  <button type="button" class="sidebar-session" :aria-current="conversationPage && activeSession === item.id ? 'true' : undefined"
-                    :title="sessionTitle(item) + ' · ' + sessionStatus(item)" @click="openSession(item.id)">
-                    <Pin v-if="item.pinnedAt" class="sidebar-pin" :aria-label="t('Pinned', '已置顶')" />
-                    <span v-else class="session-dot" :class="{ 'session-dot-running': runningSessions.has(item.id), 'session-dot-pending': item.pendingReview && !runningSessions.has(item.id) }" aria-hidden="true"></span>
-                    <span class="sidebar-session-title">{{ sessionTitle(item) }}</span>
-                    <span class="sr-only"> · {{ sessionStatus(item) }}</span>
-                  </button>
-                  <time class="sidebar-session-age" :datetime="item.createdAt ? new Date(item.createdAt).toISOString() : undefined"
-                    :title="item.createdAt ? new Date(item.createdAt).toLocaleString() : t('Creation time unavailable', '无创建时间记录')">{{ sessionAge(item.createdAt) }}</time>
-                  <div class="sidebar-row-actions" :class="{ 'actions-open': rowMenu?.target.kind === 'session' && rowMenu.target.item.id === item.id }">
-                    <button type="button" :aria-label="t('Session actions', '会话操作')" :aria-expanded="rowMenu?.target.kind === 'session' && rowMenu.target.item.id === item.id" @click="showRowMenu($event, { kind: 'session', item })"><Ellipsis /></button>
-                    <button type="button" :disabled="archiving.has(item.id) || runningSessions.has(item.id) || Boolean(item.pendingReview)" :aria-label="t('Archive session', '归档会话')" @click="toggleArchive(item)"><Archive /></button>
-                    <button type="button" :aria-label="item.pinnedAt ? t('Unpin session', '取消置顶') : t('Pin session', '置顶会话')" @click="togglePin(item)"><component :is="item.pinnedAt ? PinOff : Pin" /></button>
-                  </div>
-                </li>
-              </ul>
+  <div class="app-shell"
+    :class="{ 'desktop-shell': isDesktop, 'sidebar-hidden': !sidebarVisible, 'sidebar-resizing': sidebarResizing, 'sidebar-drawer-open': sidebarDrawerOpen }"
+    :style="{ '--sidebar-width': sidebarWidth + 'px' }" :inert="onboardingBlocking">
+    <div v-if="narrowLayout" class="sidebar-scrim" aria-hidden="true"></div>
+    <Transition name="sidebar">
+      <div v-show="sidebarVisible" class="sidebar-slot" :inert="!sidebarVisible">
+        <aside id="workspace-sidebar" ref="sidebar" class="sidebar" :aria-label="t('Navigation', '导航')">
+          <a class="brand" href="#workspace" aria-label="slothy" @click.prevent="navigate('workspace')">
+            <BrandWordmark />
+          </a>
+          <button type="button" class="sidebar-new" :disabled="!workspaces.length" :aria-label="t('New session', '新建会话')" :title="t('New session', '新建会话')" @click="startChat()">
+            <Plus aria-hidden="true" /><span>{{ t('New session', '新建会话') }}</span>
+          </button>
+          <nav id="sidebar-tree" class="sidebar-tree" :aria-label="t('Workspace sessions', '工作区会话')" @scroll="closeRowMenu()">
+            <div class="sidebar-tree-heading">
+              <p class="sidebar-label">{{ t('Workspaces', '工作区') }}</p>
+              <button type="button" class="sidebar-icon" :aria-label="t('New workspace', '新建工作区')" :title="t('New workspace', '新建工作区')" @click="showWorkspaceDialog()"><FolderPlus aria-hidden="true" /></button>
+            </div>
+            <div v-if="workspaceLoadError" class="sidebar-action-notice">
+              <p role="alert">{{ workspaceLoadError }}</p>
+              <button type="button" class="text-link" @click="loadWorkspaces">{{ t('Retry', '重试') }}</button>
+            </div>
+            <div v-for="workspace in workspaceTree" :key="workspace.id" class="sidebar-folder">
+            <details :open="expandedWorkspaces.has(workspace.id)">
+              <summary class="sidebar-workspace" @click.prevent="toggleWorkspace(workspace.id)">
+                <component :is="expandedWorkspaces.has(workspace.id) ? FolderOpen : Folder" class="sidebar-workspace-icon"
+                  :class="{ 'has-current-session': expandedWorkspaces.has(workspace.id) && workspace.hasCurrentSession }" aria-hidden="true" />
+                <span :title="workspaceName(workspace.id) + '\n' + workspaceDirectory(workspace.id)">{{ workspaceName(workspace.id) }}</span>
+              </summary>
+              <div class="sidebar-branches">
+                  <ul class="sidebar-branch">
+                    <li v-if="!workspace.items.length" class="sidebar-empty">{{ t('No sessions yet', '暂无会话') }}</li>
+                    <li v-for="item in workspace.items" :key="item.id" class="sidebar-session-row">
+                      <button type="button" class="sidebar-session" :aria-current="conversationPage && activeSession === item.id ? 'true' : undefined"
+                        :title="sessionTitle(item) + ' · ' + sessionStatus(item)" @click="openSession(item.id)">
+                        <Pin v-if="item.pinnedAt" class="sidebar-pin" :aria-label="t('Pinned', '已置顶')" />
+                        <span v-else class="session-dot" :class="{ 'session-dot-running': runningSessions.has(item.id), 'session-dot-pending': item.pendingReview && !runningSessions.has(item.id) }" aria-hidden="true"></span>
+                        <span class="sidebar-session-title">{{ sessionTitle(item) }}</span>
+                        <span class="sr-only"> · {{ sessionStatus(item) }}</span>
+                      </button>
+                      <time class="sidebar-session-age" :datetime="item.createdAt ? new Date(item.createdAt).toISOString() : undefined"
+                        :title="item.createdAt ? new Date(item.createdAt).toLocaleString() : t('Creation time unavailable', '无创建时间记录')">{{ sessionAge(item.createdAt) }}</time>
+                      <div class="sidebar-row-actions" :class="{ 'actions-open': rowMenu?.target.kind === 'session' && rowMenu.target.item.id === item.id }">
+                        <button type="button" :aria-label="t('Session actions', '会话操作')" :aria-expanded="rowMenu?.target.kind === 'session' && rowMenu.target.item.id === item.id" @click="showRowMenu($event, { kind: 'session', item })"><Ellipsis /></button>
+                        <button type="button" :disabled="archiving.has(item.id) || runningSessions.has(item.id) || Boolean(item.pendingReview)" :aria-label="t('Archive session', '归档会话')" @click="toggleArchive(item)"><Archive /></button>
+                        <button type="button" :aria-label="item.pinnedAt ? t('Unpin session', '取消置顶') : t('Pin session', '置顶会话')" @click="togglePin(item)"><component :is="item.pinnedAt ? PinOff : Pin" /></button>
+                      </div>
+                    </li>
+                  </ul>
+              </div>
+            </details>
+            <div class="sidebar-row-actions" :class="{ 'actions-open': rowMenu?.target.kind === 'workspace' && rowMenu.target.id === workspace.id }">
+              <button type="button" :aria-label="t('Workspace actions', '工作区操作')" :aria-expanded="rowMenu?.target.kind === 'workspace' && rowMenu.target.id === workspace.id" @click="showRowMenu($event, { kind: 'workspace', id: workspace.id })"><Ellipsis /></button>
+              <button type="button" :aria-label="t('New session in workspace', '在此工作区新建会话')" @click="startChat(workspace.id)"><MessageCirclePlus /></button>
+            </div>
+            </div>
+          </nav>
+          <p v-if="actionNotice" class="sidebar-action-notice" role="status">{{ actionNotice }}</p>
+          <div ref="profileArea" class="profile-area">
+            <nav v-if="profileMenu" id="account-menu" class="account-menu" :aria-label="t('User menu', '用户菜单')">
+              <a v-for="item in account" :key="item.en" :href="'#' + item.id" @click.prevent="navigate(item.id)"><component :is="item.icon" />{{ t(item.en, item.zh) }}</a>
+            </nav>
+            <button ref="profileButton" class="profile-button" :aria-label="t('User menu', '用户菜单')" :aria-expanded="profileMenu" :aria-controls="profileMenu ? 'account-menu' : undefined" @click="profileMenu = !profileMenu">
+              <UserAvatar />
+              <span><strong>{{ accountProfile?.display_name || t('Local account', '本地账户') }}</strong><small class="sidebar-workspace-name">{{ workspaceName(activeWorkspace) }}</small></span>
+            </button>
+            <a class="sidebar-icon sidebar-settings" href="#settings" :aria-label="t('Settings', '设置')" :title="t('Settings', '设置')" :aria-current="settingsPage ? 'page' : undefined" @click.prevent="navigate('settings')"><Settings aria-hidden="true" /></a>
           </div>
-        </details>
-        <div class="sidebar-row-actions" :class="{ 'actions-open': rowMenu?.target.kind === 'workspace' && rowMenu.target.id === workspace.id }">
-          <button type="button" :aria-label="t('Workspace actions', '工作区操作')" :aria-expanded="rowMenu?.target.kind === 'workspace' && rowMenu.target.id === workspace.id" @click="showRowMenu($event, { kind: 'workspace', id: workspace.id })"><Ellipsis /></button>
-          <button type="button" :aria-label="t('New session in workspace', '在此工作区新建会话')" @click="startChat(workspace.id)"><MessageCirclePlus /></button>
-        </div>
-        </div>
-      </nav>
-      <p v-if="actionNotice" class="sidebar-action-notice" role="status">{{ actionNotice }}</p>
-      <div ref="profileArea" class="profile-area">
-        <nav v-if="profileMenu" id="account-menu" class="account-menu" :aria-label="t('User menu', '用户菜单')">
-          <a v-for="item in account" :key="item.en" :href="'#' + item.id" @click.prevent="navigate(item.id)"><component :is="item.icon" />{{ t(item.en, item.zh) }}</a>
-        </nav>
-        <button ref="profileButton" class="profile-button" :aria-label="t('User menu', '用户菜单')" :aria-expanded="profileMenu" :aria-controls="profileMenu ? 'account-menu' : undefined" @click="profileMenu = !profileMenu">
-          <UserAvatar />
-          <span><strong>{{ accountProfile?.display_name || t('Local account', '本地账户') }}</strong><small class="sidebar-workspace-name">{{ workspaceName(activeWorkspace) }}</small></span>
-        </button>
-        <a class="sidebar-icon sidebar-settings" href="#settings" :aria-label="t('Settings', '设置')" :title="t('Settings', '设置')" :aria-current="settingsPage ? 'page' : undefined" @click.prevent="navigate('settings')"><Settings aria-hidden="true" /></a>
+        </aside>
+        <div v-if="sidebarVisible && !narrowLayout" class="sidebar-resize-handle" role="separator" tabindex="0"
+          aria-orientation="vertical" aria-controls="workspace-sidebar" :aria-label="t('Resize sidebar', '调整侧栏宽度')"
+          :aria-valuemin="minimumSidebarWidth" :aria-valuemax="widthLimit" :aria-valuenow="sidebarWidth" :aria-valuetext="sidebarWidth + ' px'"
+          @pointerdown="startResize" @keydown="resizeByKey"></div>
       </div>
-    </aside>
+    </Transition>
 
     <div class="app-content">
-      <div v-if="!configurationLoaded" class="configuration-startup" role="status"><p :role="configurationError ? 'alert' : undefined">{{ configurationError || t('Starting slothy…', '正在启动 slothy…') }}</p><button v-if="configurationError" type="button" class="text-link" :disabled="configurationLoading" @click="initializeConfiguration">{{ t('Retry', '重试') }}</button></div>
-      <template v-else>
-      <AccountPage v-if="page === 'account'" />
-      <GraphPage v-else-if="page === 'graph'" v-model="graphNode" @detail="openMemory" />
-      <SettingsLayout v-else-if="settingsPage" :page="page" :setup-required="setupRequired">
-        <SettingsPage v-if="page === 'settings' || page === 'settings/language' || page === 'settings/memory'"
-          :section="page === 'settings/language' ? 'language' : page === 'settings/memory' ? 'memory' : 'appearance'" />
-        <ApiSettingsPage v-else-if="page === 'settings/api'" />
-        <AboutPage v-else-if="page === 'settings/about'" />
-        <main v-else class="simple-page archives-page">
-          <header><h1>{{ t('Archived sessions', '已归档会话') }}</h1></header>
-          <SessionHistory archived />
-        </main>
-      </SettingsLayout>
-      <ChatPage v-if="conversationPage" :key="conversationGeneration" :memory-id="page === 'memory-detail' ? selectedMemory : undefined"
-        @memory="openMemory" @evidence="openEvidence" @close-context="navigate(memoryOrigin)"
-        @graph="openGraph" @memory-review="navigate('memories')" />
+      <button ref="sidebarToggle" class="sidebar-icon sidebar-toggle" type="button"
+        :aria-expanded="sidebarVisible" aria-controls="workspace-sidebar" :disabled="onboardingBlocking"
+        :aria-label="sidebarToggleLabel" :title="sidebarToggleLabel" @click="toggleNavigation">
+        <component :is="sidebarVisible ? PanelLeftClose : PanelLeftOpen" aria-hidden="true" />
+      </button>
+      <div class="workspace-view" :inert="sidebarDrawerOpen">
+        <div v-if="!configurationLoaded" class="configuration-startup" role="status"><p :role="configurationError ? 'alert' : undefined">{{ configurationError || t('Starting slothy…', '正在启动 slothy…') }}</p><button v-if="configurationError" type="button" class="text-link" :disabled="configurationLoading" @click="initializeConfiguration">{{ t('Retry', '重试') }}</button></div>
+        <template v-else>
+          <AccountPage v-if="page === 'account'" />
+          <GraphPage v-else-if="page === 'graph'" v-model="graphNode" @detail="openMemory" />
+          <SettingsLayout v-else-if="settingsPage" :page="page" :setup-required="setupRequired">
+            <SettingsPage v-if="page === 'settings' || page === 'settings/language' || page === 'settings/memory'"
+              :section="page === 'settings/language' ? 'language' : page === 'settings/memory' ? 'memory' : 'appearance'" />
+            <ApiSettingsPage v-else-if="page === 'settings/api'" />
+            <AboutPage v-else-if="page === 'settings/about'" />
+            <main v-else class="simple-page archives-page">
+              <header><h1>{{ t('Archived sessions', '已归档会话') }}</h1></header>
+              <SessionHistory archived />
+            </main>
+          </SettingsLayout>
+          <ChatPage v-if="conversationPage" :key="conversationGeneration" :memory-id="page === 'memory-detail' ? selectedMemory : undefined"
+            @memory="openMemory" @evidence="openEvidence" @close-context="navigate(memoryOrigin)"
+            @graph="openGraph" @memory-review="navigate('memories')" />
 
-      <ServerCollection v-if="page === 'plugins' || page === 'library'" :key="page" :kind="page" />
-      <MemoryPage v-else-if="page === 'memories'" @memory="openMemory" @evidence="openEvidence" />
-      </template>
+          <ServerCollection v-if="page === 'plugins' || page === 'library'" :key="page" :kind="page" />
+          <MemoryPage v-else-if="page === 'memories'" @memory="openMemory" @evidence="openEvidence" />
+        </template>
+      </div>
     </div>
 
     <Teleport to="body">

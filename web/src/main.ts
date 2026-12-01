@@ -9,6 +9,7 @@ import '@fontsource-variable/geist'
 import './style.css'
 import './appearance.css'
 import './onboarding.css'
+import './disclosures.css'
 import App from './App.vue'
 
 // The single mount target declared by index.html.

@@ -2,6 +2,7 @@ import { computed, ref, watch, type Ref } from 'vue'
 import { activeSession, activeWorkspace, runningSessions, selectWorkspace, workspaces, type ChatMode, type Session, type Turn } from '../chat'
 import { pendingSessionCommands } from '../sessionRuns'
 import { settings, t } from '../preferences'
+import { savedColorMode } from '../appearance'
 import { threadPath, workRequest, type ModelItem, type ToolArtifact, type ToolResult } from '../workApi'
 import { commandAvailable, commands, executeCommand, findCommand, validateArgument } from '../commands/registry'
 import type { CommandContext, CommandName } from '../commands/types'
@@ -94,7 +95,7 @@ export function useComposerCommands(host: Host) {
     graph: () => { location.hash = 'graph' },
     settings: () => { location.hash = 'settings' },
     language: value => { settings.language = value === 'zh' ? 'zh-CN' : 'en'; tell(t('Language updated', '已切换语言'), value) },
-    theme: value => { settings.mode = value; tell(t('Appearance updated', '已切换主题'), value) },
+    theme: value => { settings.mode = savedColorMode(value); tell(t('Appearance updated', '已切换主题'), value) },
     help: () => tell(t('Commands and references', '命令与引用'), ...commands.map(item => '/' + item.name + ' · ' + t(...item.description)),
       t('@folder / @file / @session / @plugin add explicit reference context. Referencing a plugin does not enable it or execute tools.', '@folder / @file / @session / @plugin 添加显式引用。引用插件不会自动启用或执行。'),
       t('↑ ↓ / Home / End browse · Enter / Tab select · Esc close · Shift+Enter newline', '↑ ↓ / Home / End 浏览 · Enter / Tab 选择 · Esc 关闭 · Shift+Enter 换行')),

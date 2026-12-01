@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
+import MemoryModelInput from './MemoryModelInput.vue'
+import MemoryNumberInput from './MemoryNumberInput.vue'
 import { settings, t } from './preferences'
 import { ApiError, workRequest, type ModelItem } from './workApi'
 import { loadMemorySettings, saveMemorySettings, type MemoryConfiguration, type MemoryConfigurationPublic } from './memorySettings'
@@ -149,7 +151,7 @@ async function refreshProgress() {
     settings.personalizedMemory = latest.runtime.personalization_enabled
   } catch (reason) { error.value = message(reason) }
 }
-/** Loads configured models for the planner-model datalist. / 为规划模型候选列表加载已配置的模型。 */
+/** Loads the configured models for the planner-model field. / 为规划模型输入框加载已配置的模型。 */
 async function loadModels() {
   modelsLoading.value = true; modelsError.value = ''
   try { models.value = (await workRequest<{ items: ModelItem[] }>('/models')).items }
@@ -260,26 +262,24 @@ onMounted(() => { void load(); void loadModels() })
             <header><h2 id="memory-planner-title">{{ t('Memory planner configuration', '记忆规划器配置') }}</h2><span>{{ llmLearning ? t('Live configuration', '运行配置') : t('Preconfiguration', '预配置') }} · v{{ state.revision }}<template v-if="pendingApplication"> · {{ t('in effect', '已生效') }} v{{ appliedRevision }}</template></span></header>
             <div class="setting">
               <div><h3 id="memory-mode-label">{{ t('Processing mode', '处理模式') }}</h3><p>{{ selectedMode?.description }}</p></div>
-              <select v-model="draft.mode" aria-labelledby="memory-mode-label"><option v-for="mode in modes" :key="mode.id" :value="mode.id">{{ mode.label }}</option></select>
+              <select v-model="draft.mode" class="disclosure-select" aria-labelledby="memory-mode-label"><option v-for="mode in modes" :key="mode.id" :value="mode.id">{{ mode.label }}</option></select>
             </div>
             <div class="setting">
               <div><h3 id="memory-model-label">{{ t('Planner model', '规划模型') }}</h3><p>{{ t('Leave empty to follow the main model. Use a configured provider/model ID.', '留空跟随主模型，也可填写已配置的提供商/模型 ID。') }}</p></div>
               <div class="memory-model-control">
-                <input v-model="draft.model" list="memory-model-options" maxlength="256" :placeholder="t('Follow main model', '跟随主模型')" aria-labelledby="memory-model-label" autocomplete="off">
-                <datalist id="memory-model-options"><option v-for="model in models" :key="model.id" :value="model.id">{{ model.display_name || model.id }}</option></datalist>
+                <MemoryModelInput v-model="draft.model" :items="models" labelled-by="memory-model-label" />
                 <small v-if="modelsLoading">{{ t('Reading configured models…', '正在读取已配置模型…') }}</small>
                 <div v-if="modelsError" class="memory-config-error" role="alert"><p>{{ modelsError }}</p><button type="button" class="quiet-button" @click="loadModels">{{ t('Retry model list', '重试模型列表') }}</button></div>
               </div>
             </div>
           </section>
-          <details v-for="group in groups" :key="group.id" class="memory-config-group" open>
+          <details v-for="group in groups" :key="group.id" class="memory-config-group disclosure-surface" open>
             <summary>{{ t(...group.title) }}</summary>
             <div v-for="field in group.fields" :key="field.key" class="setting">
               <div><h3 :id="'memory-' + field.key">{{ t(field.en, field.zh) }}<small v-if="llmLearning && !appliedFields.has(field.key)"> · {{ t('Reserved', '预留') }}</small></h3><p :id="'memory-help-' + field.key">{{ t(...field.description) }}</p></div>
-              <div class="memory-number-control">
-                <input v-model.number="draft[field.key]" type="number" required :min="field.min" :max="field.max" :step="field.step ?? 1" :aria-labelledby="'memory-' + field.key" :aria-describedby="'memory-help-' + field.key">
-                <span>{{ t(...field.unit) }}</span>
-              </div>
+              <MemoryNumberInput v-model="draft[field.key]" :label="t(field.en, field.zh)" :unit="t(...field.unit)"
+                :labelled-by="'memory-' + field.key" :described-by="'memory-help-' + field.key"
+                :min="field.min" :max="field.max" :step="field.step ?? 1" />
             </div>
           </details>
         </fieldset>

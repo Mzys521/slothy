@@ -83,7 +83,7 @@ watch([detailsOpen, () => props.item.revision, () => props.item.tools.join(','),
       </template>
       <button type="button" class="quiet-button connector-delete" :disabled="busy" :aria-label="t('Delete ', '删除 ') + item.name" @click="emit('remove')">{{ t('Delete', '删除') }}</button>
     </div>
-    <details class="connector-details" @toggle="detailsOpen = ($event.currentTarget as HTMLDetailsElement).open">
+    <details class="connector-details disclosure-surface disclosure-inset" @toggle="detailsOpen = ($event.currentTarget as HTMLDetailsElement).open">
       <summary><ChevronDown aria-hidden="true" />{{ item.kind === 'local' ? t('Permissions & parameters', '权限与参数') : t('View details', '查看详情') }}</summary>
       <div v-if="detailsOpen" class="connector-detail-body">
         <p v-if="loadingDetail" class="muted" role="status">{{ t('Loading details…', '正在读取详情…') }}</p>

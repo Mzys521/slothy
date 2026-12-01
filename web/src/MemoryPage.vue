@@ -230,7 +230,7 @@ async function showVersion(version: number) {
           <small class="muted">{{ t('Choose an existing attribute when this statement changes an earlier preference.', '如果这条陈述改变了先前的偏好，请选择对应的已有属性。') }}</small>
         </label>
         <p v-if="editing !== item.id">{{ item.value }}</p>
-        <details>
+        <details class="disclosure-surface">
           <summary>{{ t('Evidence', '原始证据') }} ({{ item.evidence.length }})</summary>
           <blockquote v-for="entry in item.evidence" :key="entry.thread_id + entry.run_id">
             {{ entry.quote }}
@@ -252,7 +252,7 @@ async function showVersion(version: number) {
       <button v-for="attribute in selectedProfile?.attributes" :key="attribute.memory_id" class="simple-row" @click="emit('memory', attribute.memory_id)">
         {{ attributeText(attribute) }} <small>{{ memoryScope(attribute.scope, t) }}</small>
       </button>
-      <details v-if="versions.length">
+      <details v-if="versions.length" class="disclosure-surface">
         <summary>{{ t('Version history', '版本历史') }}</summary>
         <button v-for="version in versions" :key="version.version" class="simple-row" @click="showVersion(version.version)">
           v{{ version.version }} · {{ version.created_at }}<small v-if="version.removed_attributes">{{ t(`Removed ${version.removed_attributes} attributes`, `移除 ${version.removed_attributes} 项属性`) }}</small>

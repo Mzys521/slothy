@@ -7,7 +7,7 @@
 <p align="center"><em>小步迭代，迈向更好未来</em></p>
 
 <p align="center">
-  <img alt="版本 0.1.6" src="https://img.shields.io/badge/version-0.1.6-60DD06" />
+  <img alt="源码版本 0.1.6.1" src="https://img.shields.io/badge/source-0.1.6.1-60DD06" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-95611F" />
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB" />
   <img alt="electron" src="https://img.shields.io/badge/electron-45-47848F" />
@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/Mzys521/slothy/releases/tag/v0.1.6"><strong>下载 Slothy 0.1.6 正式版（Windows x64）</strong></a> ·
-  <a href="docs/releases/0.1.6.md#简体中文">发布说明</a> ·
+  <a href="docs/releases/0.1.6.1.md#简体中文">0.1.6.1 发布说明</a> ·
   <a href="CHANGELOG.md">更新日志</a>
 </p>
 
@@ -95,9 +95,10 @@ Slothy 0.1.6 会在打开已有数据库前核验存储结构。兼容数据可�
   重试而不是误判为未配置。
 - **连接器**：用表单配置和测试 stdio、Streamable HTTP、SSE MCP 服务，或创建带 Markdown 指令
   和参考文件的 Skill。继续支持 JSON／ZIP 导入，可查看工具定义。Agent 调用导入工具须经审批。
-- **消息预览与复制**：SVG/HTML 预览按会话宽度与内容高度渲染并跟随实时主题；每条消息的复制走
-  原生剪贴板桥，浏览器环境自动回退。
-- **外观**：默认思洛绿，支持带 HEX 校验的持久自定义强调色与亮/暗可读对比度，欢迎页可切换语言。
+- **消息预览与复制**。SVG/HTML 预览随配色与字体更新，较高的 HTML 内容可在预览框内滚动。
+  每条消息的复制使用原生剪贴板桥，浏览器环境自动回退。
+- **外观**。浅色和深色模式均可通过调色盘设置背景色、强调色和字体颜色。可点选预设或 Windows
+  已安装字体，调整字号并实时预览。可在工作区隐藏或调整侧栏宽度。
 - **长期记忆 V3**：后台模型提炼语义概念与有证据的有向事实，按会话去重强化
   （`f/(f+4)`）。SQLite FTS5、别名与一跳关联检索无需 embedding 服务；身份问答直接使用
   可靠事实；手动编辑与自动学习共用同一事实服务。
@@ -199,6 +200,7 @@ npm run production:audit                  # 打包资源白名单审查
 | 架构 | [architecture.md](docs/architecture.md) | [architecture.zh-CN.md](docs/architecture.zh-CN.md) |
 | 快速开始 | [getting-started.md](docs/getting-started.md) | [getting-started.zh-CN.md](docs/getting-started.zh-CN.md) |
 | API 参考 | [api.md](docs/api.md) | [api.zh-CN.md](docs/api.zh-CN.md) |
+| 0.1.6.1 发布说明 | [English](docs/releases/0.1.6.1.md#english) | [简体中文](docs/releases/0.1.6.1.md#简体中文) |
 | 0.1.6 发布说明 | [English](docs/releases/0.1.6.md#english) | [简体中文](docs/releases/0.1.6.md#简体中文) |
 | 品牌规范 | [brand.md](docs/brand.md) | [brand.md](docs/brand.md#中文) |
 | 更新日志 | [CHANGELOG.md](CHANGELOG.md) | [CHANGELOG.md](CHANGELOG.md) |

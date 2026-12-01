@@ -1,129 +1,173 @@
 /**
- * Appearance tokens: accent normalization and accessible custom-accent CSS variables.
- *
- * 外观变量：强调色规范化，以及满足可读性的自定义强调色 CSS 变量。
+ * Theme preferences and colors derived from a user-selected base, accent and text color.
+ * 外观偏好，以及由用户选择的底色、强调色和字体颜色生成的主题颜色。
  */
 
 export const DEFAULT_ACCENT = '#60DD07'
-export const DEFAULT_PALETTE = 'green'
+const palettes = ['green', 'copper', 'neutral', 'slate', 'custom'] as const
+const fonts = ['system', 'geist', 'serif', 'custom'] as const
+export type ColorScheme = 'light' | 'dark'
+export type ColorMode = ColorScheme | 'system'
+export type FontChoice = typeof fonts[number]
 
-/**
- * Normalizes a user-entered hex color to uppercase `#RRGGBB`.
- *
- * 将用户输入的十六进制颜色规范化为大写 `#RRGGBB`。
- *
- * @param value - Raw stored value of unknown type. / 类型未知的原始存储值。
- * @returns Normalized color, or `undefined` when the input is not valid hex. / 规范化颜色；非合法十六进制时返回 `undefined`。
- */
-export function normalizeAccent(value: unknown): string | undefined {
+export interface PaletteColors {
+  background: string
+  accent: string
+  text?: string
+}
+
+export type CustomPalettes = Record<ColorScheme, PaletteColors>
+export const DEFAULT_CUSTOM_PALETTES: CustomPalettes = {
+  light: { background: '#F7F6F2', accent: DEFAULT_ACCENT },
+  dark: { background: '#121212', accent: DEFAULT_ACCENT },
+}
+export const DEFAULT_FONT_SIZE = 14
+export const MIN_FONT_SIZE = 12
+export const MAX_FONT_SIZE = 22
+export const TYPE_SIZES = { xs: 11, sm: 12, body: DEFAULT_FONT_SIZE, reading: 16, section: 18, title: 24, hero: 32 }
+
+export function normalizeHexColor(value: unknown): string | undefined {
   if (typeof value !== 'string') return
   const hex = value.trim().replace(/^#/, '')
   if (/^[\da-f]{3}$/i.test(hex)) return '#' + [...hex].map(char => char + char).join('').toUpperCase()
   if (/^[\da-f]{6}$/i.test(hex)) return '#' + hex.toUpperCase()
 }
 
-/**
- * Restricts a stored palette name to the supported set.
- *
- * 将存储的配色名称限制在受支持集合内。
- *
- * @param value - Raw stored value of unknown type. / 类型未知的原始存储值。
- * @returns A supported palette name, falling back to the default. / 受支持的配色名称，非法时回退默认值。
- */
-export function savedPalette(value: unknown): string {
-  return ['green', 'copper', 'neutral', 'slate', 'custom'].includes(String(value)) ? String(value) : DEFAULT_PALETTE
+export function savedPalette(value: unknown) {
+  return palettes.find(palette => palette === value) ?? 'green'
 }
 
-/**
- * Splits a hex color into 0-255 RGB channels.
- *
- * 将十六进制颜色拆分为 0-255 的 RGB 通道。
- *
- * @param hex - `#RRGGBB` string. / `#RRGGBB` 字符串。
- * @returns Three integer channels. / 三个整数通道。
- */
-function rgb(hex: string): number[] {
+export function savedFont(value: unknown): FontChoice {
+  return fonts.find(font => font === value) ?? 'system'
+}
+
+export function savedColorMode(value: unknown): ColorMode {
+  return value === 'light' || value === 'system' ? value : 'dark'
+}
+
+/** A literal CSS font family name, with no CSS or URL syntax. / 接受字体名称，限制可用字符。 */
+export function normalizeFontName(value: unknown): string | undefined {
+  if (typeof value !== 'string') return
+  const name = value.trim()
+  if (name.length <= 80 && /^[\p{L}\p{N}][\p{L}\p{M}\p{N} ._()'&+-]*$/u.test(name)) return name
+}
+
+export function normalizeFontSize(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= MIN_FONT_SIZE && value <= MAX_FONT_SIZE
+    ? value : undefined
+}
+
+export function savedFontSize(size: unknown, scale: unknown) {
+  const legacy = Number(scale)
+  return normalizeFontSize(size) ?? ([0.9, 1, 1.15, 1.3].includes(legacy)
+    ? Math.round(DEFAULT_FONT_SIZE * legacy) : DEFAULT_FONT_SIZE)
+}
+
+/** Migrate the former shared accent and separate text preferences into both schemes. / 迁移旧强调色及独立字体配色。 */
+export function savedCustomPalettes(
+  value: Partial<Record<ColorScheme, Partial<PaletteColors>>> | undefined,
+  previousAccent: unknown,
+  previousTextColors?: Partial<Record<ColorScheme, unknown>>,
+): CustomPalettes {
+  function colors(scheme: ColorScheme): PaletteColors {
+    const defaults = DEFAULT_CUSTOM_PALETTES[scheme]
+    const text = normalizeHexColor(value?.[scheme]?.text) ?? normalizeHexColor(previousTextColors?.[scheme])
+    return {
+      background: normalizeHexColor(value?.[scheme]?.background) ?? defaults.background,
+      accent: normalizeHexColor(value?.[scheme]?.accent) ?? normalizeHexColor(previousAccent) ?? defaults.accent,
+      ...(text ? { text } : {}),
+    }
+  }
+  return { light: colors('light'), dark: colors('dark') }
+}
+
+const black = [0, 0, 0]
+const white = [255, 255, 255]
+const minimumContrast = 4.5
+
+function rgb(hex: string) {
   return [1, 3, 5].map(index => parseInt(hex.slice(index, index + 2), 16))
 }
-/**
- * Linearly interpolates two colors.
- *
- * 对两种颜色做线性插值。
- *
- * @param color - Starting color channels. / 起始颜色通道。
- * @param target - End color channels. / 目标颜色通道。
- * @param weight - Weight of the target, 0-1. / 目标颜色的权重，0-1。
- * @returns Interpolated channels. / 插值后的通道。
- */
-function mix(color: number[], target: number[], weight: number): number[] {
+
+function mix(color: number[], target: number[], weight: number) {
   return color.map((channel, index) => Math.round(channel * (1 - weight) + target[index]! * weight))
 }
-/**
- * Computes relative luminance using the WCAG sRGB formula.
- *
- * 按 WCAG sRGB 公式计算相对亮度。
- *
- * @param color - RGB channels, 0-255. / 0-255 的 RGB 通道。
- * @returns Relative luminance, 0-1. / 0-1 的相对亮度。
- */
-function luminance(color: number[]): number {
+
+function luminance(color: number[]) {
   const linear = color.map(channel => {
     const srgb = channel / 255
     return srgb <= .04045 ? srgb / 12.92 : ((srgb + .055) / 1.055) ** 2.4
   })
   return linear[0]! * .2126 + linear[1]! * .7152 + linear[2]! * .0722
 }
-/**
- * Computes the WCAG contrast ratio between two colors.
- *
- * 计算两种颜色之间的 WCAG 对比度。
- *
- * @param a - First RGB color. / 第一种 RGB 颜色。
- * @param b - Second RGB color. / 第二种 RGB 颜色。
- * @returns Contrast ratio in the 1-21 range. / 1-21 范围内的对比度。
- */
-function contrast(a: number[], b: number[]): number {
-  const first = luminance(a), second = luminance(b)
-  return (Math.max(first, second) + .05) / (Math.min(first, second) + .05)
+
+function contrast(a: number, b: number) {
+  return (Math.max(a, b) + .05) / (Math.min(a, b) + .05)
 }
-/**
- * Formats RGB channels back into an uppercase `#RRGGBB` string.
- *
- * 将 RGB 通道格式化为大写 `#RRGGBB` 字符串。
- *
- * @param color - RGB channels, 0-255. / 0-255 的 RGB 通道。
- * @returns Hex color string. / 十六进制颜色字符串。
- */
-function hex(color: number[]): string {
+
+function hex(color: number[]) {
   return '#' + color.map(channel => channel.toString(16).padStart(2, '0')).join('').toUpperCase()
 }
 
-/**
- * Derives the CSS variables for the custom accent, including contrast-safe ink colors.
- *
- * 推导自定义强调色所需的 CSS 变量，包含满足对比度的文字颜色。
- *
- * @param value - Stored accent value; invalid input falls back to the default accent. / 存储的强调色值；非法时回退默认强调色。
- * @returns CSS custom properties to apply on the document root. / 应用到文档根节点的 CSS 自定义属性。
- */
-export function customAccentTokens(value: unknown) {
-  const accent = normalizeAccent(value) ?? DEFAULT_ACCENT
-  const color = rgb(accent)
-  // Match the 14% accent wash over the darkest/lightest neutral control surfaces.
-  // Keep normal-sized accent text readable even for very light or very dark choices.
-  // 与 14% 强调色叠加到最深/最浅中性控件表面的效果保持一致。
-  // 即使选择很浅或很深的强调色，也要保证常规字号文字可读。
-  const ink = (surface: string, endpoint: string) => {
-    const background = mix(rgb(surface), color, .14)
-    for (let step = 0; step <= 100; step++) {
-      const candidate = mix(color, rgb(endpoint), step / 100)
-      if (contrast(candidate, background) >= 5.5) return hex(candidate)
+function derivedPalette({ background, accent, text: chosenText }: PaletteColors) {
+  const canvas = rgb(background)
+  const highlight = rgb(accent)
+  const canvasLight = luminance(canvas)
+  const light = contrast(canvasLight, 0) >= contrast(canvasLight, 1)
+  const endpoint = light ? black : white
+  const endpointLight = light ? 0 : 1
+  const readable = (background: number[]) => contrast(luminance(background), endpointLight) >= minimumContrast
+
+  // Near mid-grey, limit how far a background can move toward the ink.
+  // 底色接近中灰时，限制背景层和强调色底纹的混合幅度，保持文字可读。
+  function layer(target: number[], maxPercent: number) {
+    for (let percent = maxPercent; percent > 0; percent--) {
+      const color = mix(canvas, target, percent / 100)
+      if (readable(color)) return color
+    }
+    return canvas
+  }
+  const surface = layer(white, light ? 42 : 5)
+  const neutral = layer(light ? black : white, light ? 4 : 10)
+  const surfaces = [canvas, surface, neutral]
+  let wash = 14
+  while (wash > 0 && !surfaces.every(bg => readable(mix(bg, highlight, wash / 100)))) wash--
+  const backgrounds = [...surfaces, ...surfaces.map(bg => mix(bg, highlight, wash / 100))].map(luminance)
+  function ink(start: number[]) {
+    for (let percent = 0; percent < 100; percent++) {
+      const color = mix(start, endpoint, percent / 100)
+      const value = luminance(color)
+      if (backgrounds.every(bg => contrast(value, bg) >= minimumContrast)) return color
     }
     return endpoint
   }
+
+  const defaultText = ink(rgb(light ? '#252520' : '#EDEDEB'))
+  const text = chosenText ? ink(rgb(chosenText)) : defaultText
   return {
-    '--custom-accent': accent,
-    '--custom-accent-light-ink': ink('#EEEDE9', '#252520'),
-    '--custom-accent-dark-ink': ink('#242424', '#F5F5F3'),
+    canvas: background,
+    surface: hex(surface),
+    neutral: hex(neutral),
+    line: hex(mix(surface, defaultText, .12)),
+    'strong-line': hex(mix(surface, defaultText, .28)),
+    ink: hex(text),
+    muted: hex(ink(mix(canvas, text, .63))),
+    accent,
+    'accent-ink': hex(ink(highlight)),
+    'accent-wash': 'color-mix(in srgb, ' + accent + ' ' + wash + '%, transparent)',
+    danger: hex(ink(rgb('#B33F46'))),
+    success: hex(ink(rgb('#346650'))),
+    pending: hex(ink(rgb('#4E647D'))),
   }
+}
+
+/** Generates CSS variables for both schemes, including contrast-adjusted text roles. / 生成两套主题变量和可读的文字颜色。 */
+export function customPaletteTokens(palettes: CustomPalettes) {
+  const tokens: Record<string, string> = {}
+  for (const scheme of ['light', 'dark'] as const) {
+    for (const [role, color] of Object.entries(derivedPalette(palettes[scheme]))) {
+      tokens['--custom-' + scheme + '-' + role] = color
+    }
+  }
+  return tokens
 }

@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Check, ChevronDown, ChevronRight, RotateCcw } from 'lucide-vue-next'
 import { t } from './preferences'
 import type { ModelItem } from './workApi'
 
-const props = defineProps<{ items: ModelItem[]; selected?: ModelItem; effort?: string }>()
+const props = defineProps<{ items: ModelItem[]; selected?: ModelItem; effort?: string; disabled?: boolean }>()
 const model = defineModel<string>({ required: true })
 const emit = defineEmits<{ effort: [value: string] }>()
 const root = ref<HTMLElement>()
@@ -83,6 +83,8 @@ function close(restoreFocus = false) {
   if (restoreFocus) trigger.value?.focus()
 }
 
+watch(() => props.disabled, disabled => { if (disabled) close() })
+
 /**
  * Selects a model id and opens the next pane or closes the popup.
  *
@@ -128,7 +130,7 @@ onUnmounted(() => document.removeEventListener('pointerdown', onOutside))
 
 <template>
   <div ref="root" class="composer-option model-picker" @keydown.esc.stop="close(true)">
-    <button ref="trigger" class="model-trigger" type="button" :aria-expanded="open"
+    <button ref="trigger" class="model-trigger" type="button" :aria-expanded="open" :disabled="disabled"
       :aria-label="[t('LLM model', 'LLM 模型'), modelLabel, currentEffort].filter(Boolean).join(' · ')"
       :title="[selected?.id, currentEffort].filter(Boolean).join(' ')" @click="toggle">
       <span class="model-trigger-name">{{ modelLabel }}</span>

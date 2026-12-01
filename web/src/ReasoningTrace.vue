@@ -27,7 +27,7 @@ watch(() => props.text, () => {
 </script>
 
 <template>
-  <details v-if="text" class="reasoning-trace" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
+  <details v-if="text" class="reasoning-trace disclosure-surface" :open="open" @toggle="open = ($event.target as HTMLDetailsElement).open">
     <summary>
       <span>{{ t('Reasoning', '思考过程') }}</span>
       <small>{{ streaming ? t('thinking…', '思考中…') : summary }}</small>
@@ -37,7 +37,7 @@ watch(() => props.text, () => {
 </template>
 
 <style scoped>
-.reasoning-trace { margin: 0 0 8px; padding: 6px 10px; border-left: 2px solid var(--strong-line); color: var(--muted); font-size: var(--type-sm, 12px); }
+.reasoning-trace { margin: 0 0 8px; color: var(--muted); font-size: var(--type-sm); }
 .reasoning-trace summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; }
 .reasoning-trace summary::-webkit-details-marker { display: none; }
 .reasoning-trace summary span { color: var(--ink); }

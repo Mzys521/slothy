@@ -160,7 +160,7 @@ onMounted(loadDecision)
           <h3>{{ t('Decision model', '决策模型') }}</h3>
           <p class="api-page-description">{{ t('Choose a configured model to drive routing, tool selection and context plans. Leave empty to let the chat model decide autonomously; decision failures also fall back to the chat model.', '选择已配置模型来驱动路由、工具选择与上下文计划。留空则由聊天模型自主决策；决策失败同样回退到聊天模型。') }}</p>
           <label class="api-field"><span>{{ t('Decision model', '决策模型') }}</span>
-            <select v-model="decisionModel">
+            <select v-model="decisionModel" class="disclosure-select">
               <option :value="null">{{ t('None — chat model self-driven', '无 — 聊天模型自驱动') }}</option>
               <option v-for="id in (decisionOptions.length ? decisionOptions : configuredDecisionModels)" :key="id" :value="id">{{ id }}</option>
             </select>
@@ -187,19 +187,18 @@ onMounted(loadDecision)
         </div>
         <p class="api-page-description">{{ kind === 'builtin' ? t('Choose a provider such as OpenAI, Anthropic or Kimi, then enter its API key.', '从内置目录中选择 OpenAI、Anthropic、Kimi 等提供商，填入其 API 密钥即可使用。') : t('Connect a gateway, self-hosted service or compatible OpenAI / Anthropic API. Enter the address, protocol and model.', '连接中转站、自部署服务或其他兼容 OpenAI / Anthropic 协议的接口，需填写 API 地址、协议和模型。') }}</p>
 
-        <label v-if="kind === 'builtin'" class="api-field api-provider-select"><span>{{ t('Provider', '提供商') }}</span><select v-model="form.template" :disabled="!!editId" @change="selectTemplate"><option v-for="template in templates" :key="template.id" :value="template.id">{{ template.name }}</option></select><ChevronDown /></label>
+        <label v-if="kind === 'builtin'" class="api-field api-provider-select"><span>{{ t('Provider', '提供商') }}</span><select v-model="form.template" class="disclosure-select" :disabled="!!editId" @change="selectTemplate"><option v-for="template in templates" :key="template.id" :value="template.id">{{ template.name }}</option></select><ChevronDown aria-hidden="true" /></label>
         <template v-else>
           <label class="api-field"><span>Provider ID</span><input v-model="form.id" placeholder="acme-gateway" pattern="[a-z][a-z0-9-]{0,47}" maxlength="48" required :disabled="!!editId"><small>{{ t('An identifier starting with a lowercase letter, unique across providers.', '以小写字母开头的标识，在请求中唯一标识该提供商，并用于派生凭据名。') }}</small></label>
           <label class="api-field"><span>{{ t('Display name', '显示名称') }}</span><input v-model="form.name" :placeholder="t('Display name', '显示名称')" required maxlength="80"></label>
           <label class="api-field"><span>{{ t('API address', 'API 地址') }}</span><input v-model="form.base_url" type="url" placeholder="https://gateway.example/v1" required></label>
-          <label class="api-field api-provider-select"><span>{{ t('API protocol', 'API 协议') }}</span><select v-model="form.protocol"><option value="openai">OpenAI Chat Completions</option><option value="anthropic">Anthropic Messages</option></select><ChevronDown /></label>
+          <label class="api-field api-provider-select"><span>{{ t('API protocol', 'API 协议') }}</span><select v-model="form.protocol" class="disclosure-select"><option value="openai">OpenAI Chat Completions</option><option value="anthropic">Anthropic Messages</option></select><ChevronDown aria-hidden="true" /></label>
         </template>
         <label class="api-field"><span>{{ t('API key', 'API 密钥') }}<span class="api-field-hint" :title="t('Keys are encrypted with Windows account protection and never returned by the API.', '密钥使用 Windows 账户保护加密，接口不会回传密钥。')">?</span></span><div class="api-secret"><input v-model="form.api_key" :type="showKey ? 'text' : 'password'" autocomplete="new-password" :placeholder="savedKey ? t('Saved securely · leave blank to keep', '已安全保存 · 留空保持原密钥') : t('Enter API key', '输入 API 密钥')" :required="!savedKey"><button type="button" :aria-label="showKey ? t('Hide key', '隐藏密钥') : t('Show key', '显示密钥')" @click="showKey = !showKey"><component :is="showKey ? EyeOff : Eye" /></button></div></label>
-        <template v-if="kind === 'builtin'">
-          <div class="api-editor-divider"></div>
+        <div v-if="kind === 'builtin'" class="api-custom-settings disclosure-surface disclosure-inset">
           <button class="api-custom-toggle" type="button" :aria-expanded="customSettings" @click="customSettings = !customSettings"><ChevronDown :class="{ 'is-closed': !customSettings }" />{{ t('Custom settings', '自定义设置') }}</button>
           <label v-if="customSettings" class="api-field"><span>{{ t('API address', 'API 地址') }}</span><input v-model="form.base_url" type="url" required><small>{{ t('Use the provider’s API base address; do not append /chat/completions.', '填写提供商的 API 根地址，无需追加 /chat/completions。') }}</small></label>
-        </template>
+        </div>
         <div class="api-editor-divider"></div>
         <div class="api-catalog-heading"><div><h2>{{ t('Model catalog', '模型目录') }}</h2><p v-if="!form.models.length">{{ t('Fetch the catalog, select models, and test them before adding.', '获取目录后勾选模型，测试通过才会加入已配置模型。') }}</p></div><button type="button" :disabled="!canDiscover || discovering || saving" @click="discover"><LoaderCircle v-if="discovering" class="spin" />{{ t('Fetch available models', '获取可用模型') }}</button></div>
         <div class="provider-model-picker">
@@ -209,7 +208,7 @@ onMounted(loadDecision)
             <button type="button" class="api-button" :disabled="!selectedModels.length" @click="clearSelection">{{ t('Clear selection', '清空选择') }}</button>
             <button type="button" class="api-save" :disabled="!canTestModels" @click="testAndAdd"><LoaderCircle v-if="modelTesting" class="spin" />{{ t('Test and add selected', '测试并添加所选') }}</button>
           </div>
-          <ul class="model-options" v-if="visibleModels.length">
+          <ul v-if="visibleModels.length" class="model-options disclosure-surface disclosure-inset">
             <li v-for="item in visibleModels" :key="item.id">
               <label><input type="checkbox" :checked="selectedModels.includes(item.id)" :disabled="configuredIds.has(item.id) || modelTesting" @change="toggleModel(item.id)">
                 <span><strong>{{ item.name || item.id }}</strong><small>{{ item.id }}</small></span></label>
@@ -231,9 +230,23 @@ onMounted(loadDecision)
       <p v-if="notice" class="api-notice" role="status">{{ notice }}</p>
     </div>
 
-    <div v-if="addModelOpen || deleteTarget" class="api-modal-backdrop" @click.self="!saving && (addModelOpen = false, deleteTarget = undefined)" @keydown.esc="!saving && (addModelOpen = false, deleteTarget = undefined)">
-      <form v-if="addModelOpen" class="api-dialog" @submit.prevent="addModel"><h2>{{ t('Add model', '添加模型') }}</h2><label class="api-field"><span>Model ID</span><input v-model="newModel.id" required maxlength="128" pattern="[^\s]+" autofocus placeholder="model-id"></label><label class="api-field"><span>{{ t('Display name (optional)', '显示名称（可选）') }}</span><input v-model="newModel.name" maxlength="128"></label><label class="api-field"><span>{{ t('Context window (optional)', '上下文窗口（可选）') }}</span><input v-model="newModel.context" type="number" min="1024" max="10000000" placeholder="131072"></label><p v-if="form.models.some(item => item.id === newModel.id.trim())" class="api-error">{{ t('This model already exists.', '该模型已在目录中。') }}</p><footer><button class="api-button" type="button" @click="addModelOpen = false">{{ t('Cancel', '取消') }}</button><button class="api-save" type="submit">{{ t('Add', '添加') }}</button></footer></form>
-      <section v-else-if="deleteTarget" class="api-dialog" role="alertdialog" aria-modal="true" aria-labelledby="delete-provider-title"><h2 id="delete-provider-title">{{ t('Delete provider?', '删除提供商？') }}</h2><p>{{ t(`Remove ${deleteTarget.name} and its saved API key? Existing conversations will be kept.`, `删除 ${deleteTarget.name} 及其已保存的 API 密钥？已有会话会保留。`) }}</p><footer><button class="api-button" type="button" :disabled="saving" @click="deleteTarget = undefined">{{ t('Cancel', '取消') }}</button><button class="api-save danger-action" type="button" :disabled="saving" @click="remove">{{ t('Delete', '删除') }}</button></footer></section>
-    </div>
+    <Teleport to="body">
+      <div v-if="addModelOpen || deleteTarget" class="api-modal-backdrop" @click.self="!saving && (addModelOpen = false, deleteTarget = undefined)" @keydown.esc="!saving && (addModelOpen = false, deleteTarget = undefined)">
+        <form v-if="addModelOpen" class="api-dialog disclosure-surface" @submit.prevent="addModel"><h2>{{ t('Add model', '添加模型') }}</h2><label class="api-field"><span>Model ID</span><input v-model="newModel.id" required maxlength="128" pattern="[^\s]+" autofocus placeholder="model-id"></label><label class="api-field"><span>{{ t('Display name (optional)', '显示名称（可选）') }}</span><input v-model="newModel.name" maxlength="128"></label><label class="api-field"><span>{{ t('Context window (optional)', '上下文窗口（可选）') }}</span><input v-model="newModel.context" type="number" min="1024" max="10000000" placeholder="131072"></label><p v-if="form.models.some(item => item.id === newModel.id.trim())" class="api-error">{{ t('This model already exists.', '该模型已在目录中。') }}</p><footer><button class="api-button" type="button" @click="addModelOpen = false">{{ t('Cancel', '取消') }}</button><button class="api-save" type="submit">{{ t('Add', '添加') }}</button></footer></form>
+        <section v-else-if="deleteTarget" class="api-dialog disclosure-surface" role="alertdialog" aria-modal="true" aria-labelledby="delete-provider-title"><h2 id="delete-provider-title">{{ t('Delete provider?', '删除提供商？') }}</h2><p>{{ t(`Remove ${deleteTarget.name} and its saved API key? Existing conversations will be kept.`, `删除 ${deleteTarget.name} 及其已保存的 API 密钥？已有会话会保留。`) }}</p><footer><button class="api-button" type="button" :disabled="saving" @click="deleteTarget = undefined">{{ t('Cancel', '取消') }}</button><button class="api-save danger-action" type="button" :disabled="saving" @click="remove">{{ t('Delete', '删除') }}</button></footer></section>
+      </div>
+    </Teleport>
   </main>
 </template>
+
+<style scoped>
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .api-provider-select select.disclosure-select { appearance: base-select; }
+  .api-provider-select select.disclosure-select::picker-icon { display: none; }
+}
+.model-options.disclosure-surface { padding: 5px; border: 0; }
+.model-options > li { border-radius: var(--radius); }
+.model-options .model-test-failed { color: var(--danger); }
+.api-modal-backdrop { background: color-mix(in srgb, var(--canvas) 74%, transparent); }
+.api-dialog.disclosure-surface { border-radius: var(--disclosure-radius); }
+</style>

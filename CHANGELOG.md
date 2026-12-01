@@ -9,6 +9,24 @@ the four-part Windows version followed by a prerelease suffix.
 > 0.1.0 – 0.3.0). This line continues with the current desktop application and
 > keeps that history for reference.
 
+## [0.1.6.1] — 2026-12-01
+
+[简体中文 / English release notes](docs/releases/0.1.6.1.md)
+
+### 修复
+
+- 修复 SVG/HTML 预览的配色、字体与滚动表现。
+- 恢复可视化调色盘，支持背景色、强调色、字体颜色和系统字体选择。
+- 修复侧栏隐藏、宽度恢复及窄窗口展示，统一设置和图谱的展开控件。
+- 将图谱右侧关系整理为卡片，使用按钮选择节点和关联方向。
+
+### Fixed
+
+- Apply the active palette and font to SVG/HTML previews and contain HTML scrolling.
+- Restore the visual color picker for background, accent, and text, and add installed fonts to the picker.
+- Preserve sidebar width and visibility, improve the narrow-window drawer, and theme disclosure controls.
+- Present graph relationships as cards with buttons for selecting a node and link direction.
+
 ## [0.1.6] — 2026-11-27
 
 Stable Windows x64 release. [简体中文 / English release notes](docs/releases/0.1.6.md)

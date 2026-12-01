@@ -35,7 +35,7 @@ const parameters = computed(() => {
         </dd>
       </div>
     </dl>
-    <details class="connector-schema">
+    <details class="connector-schema disclosure-surface">
       <summary><ChevronDown aria-hidden="true" />{{ t('Full parameter schema', '完整参数定义') }}</summary>
       <pre>{{ JSON.stringify(tool.input_schema, null, 2) }}</pre>
     </details>

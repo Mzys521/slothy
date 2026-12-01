@@ -2,21 +2,22 @@
 import type { Session, Turn } from '../chat'
 import { t } from '../preferences'
 import CopyValue from './CopyValue.vue'
+import MonitorCard from './MonitorCard.vue'
 
 defineProps<{
   workspace: string
   directory: string
   session?: Session
   turn?: Turn
-  status: string
-  model: string
-  memoryEnabled: boolean
+  status?: string
+  model?: string
+  memoryEnabled?: boolean
 }>()
 </script>
 
 <template>
   <div class="environment-view">
-    <section class="monitor-card">
+    <MonitorCard>
       <h3 class="monitor-caption">{{ t('Workspace', '工作区') }}</h3>
       <p class="environment-title">{{ workspace }}</p>
       <dl><div>
@@ -26,10 +27,10 @@ defineProps<{
           <CopyValue v-if="directory" :value="directory" :label="t('Copy working directory', '复制工作目录')" />
         </dd>
       </div></dl>
-    </section>
+    </MonitorCard>
 
     <template v-if="session">
-      <section class="monitor-card">
+      <MonitorCard>
         <header>
           <h3 class="monitor-caption">{{ t('Session', '会话') }}</h3>
           <span class="monitor-badge" role="status"><span class="sr-only">{{ t('Status', '状态') }} </span>{{ status }}</span>
@@ -42,8 +43,8 @@ defineProps<{
             <dd>{{ turn.work.approval === 'every' ? t('Every call', '逐项批准') : t('Risky actions', '危险操作需确认') }}</dd>
           </div>
         </dl>
-      </section>
-      <section class="monitor-card">
+      </MonitorCard>
+      <MonitorCard>
         <h3 class="environment-title">{{ t('Model & memory', '模型与记忆') }}</h3>
         <dl>
           <div><dt>{{ t('Model', '模型') }}</dt><dd>{{ model }}</dd></div>
@@ -52,7 +53,7 @@ defineProps<{
           </div>
           <div v-if="turn?.profileVersion != null"><dt>{{ t('Profile version', '画像版本') }}</dt><dd>{{ turn.profileVersion }}</dd></div>
         </dl>
-      </section>
+      </MonitorCard>
     </template>
   </div>
 </template>

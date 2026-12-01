@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, useId, watch } from 'vue'
-import { PanelRightClose } from 'lucide-vue-next'
 import { activeWorkspace, runningSessions, workspaceName, workspaceDirectory, type Session } from './chat'
-import { settings, t, readLocal, writeLocal } from './preferences'
+import { settings, t } from './preferences'
 import { workRequest } from './workApi'
 import WorkDetails from './WorkDetails.vue'
 import ContextMonitorTabs from './monitor/ContextMonitorTabs.vue'
+import MonitorPanel from './monitor/MonitorPanel.vue'
 import EnvironmentContext from './monitor/EnvironmentContext.vue'
 import LoadedTools from './monitor/LoadedTools.vue'
 import RelatedMemories from './monitor/RelatedMemories.vue'
@@ -22,26 +22,6 @@ interface Runtime {
 }
 
 const prefix = useId()
-const panelWidth = ref(Number(readLocal('adaptive.contextPanelWidth', 480)))
-
-/** Drag the invisible left edge to resize the context monitor. / 拖动不可见左边缘调整面板宽度。 */
-function startResize(event: PointerEvent) {
-  event.preventDefault()
-  const startX = event.clientX
-  const startWidth = panelWidth.value
-  const target = event.currentTarget as HTMLElement
-  target.setPointerCapture(event.pointerId)
-  const move = (moveEvent: PointerEvent) => {
-    panelWidth.value = Math.min(560, Math.max(260, startWidth + startX - moveEvent.clientX))
-  }
-  const up = () => {
-    target.removeEventListener('pointermove', move)
-    window.removeEventListener('pointerup', up)
-    writeLocal('adaptive.contextPanelWidth', panelWidth.value)
-  }
-  target.addEventListener('pointermove', move)
-  window.addEventListener('pointerup', up)
-}
 const selectedTab = ref<'memory' | 'environment' | 'tools' | 'work'>('memory')
 const runtime = ref<Runtime>()
 const runtimeStatus = ref<'loading' | 'ready' | 'unavailable'>('loading')
@@ -115,12 +95,7 @@ watch([memoryIds, () => props.session?.id], async ([ids], _, onCleanup) => {
 </script>
 
 <template>
-  <aside class="context-monitor" :style="{ flexBasis: panelWidth + 'px', '--panel-width': panelWidth + 'px' }" :aria-label="t('Context monitor', '上下文监控')">
-    <div class="panel-resize-handle" aria-hidden="true" @pointerdown="startResize"></div>
-    <header class="monitor-header">
-      <h2>{{ t('Context monitor', '上下文监控') }}</h2>
-      <button type="button" class="chat-icon" :aria-label="t('Close context monitor', '关闭上下文监控')" @click="emit('close')"><PanelRightClose /></button>
-    </header>
+  <MonitorPanel :title="t('Context monitor', '上下文监控')" :close-label="t('Close context monitor', '关闭上下文监控')" @close="emit('close')">
     <ContextMonitorTabs v-model="selectedTab" :prefix="prefix" />
 
     <div v-show="selectedTab === 'work'" :id="prefix + '-panel-work'" class="monitor-content" role="tabpanel" tabindex="0" :aria-labelledby="prefix + '-work'">
@@ -141,5 +116,5 @@ watch([memoryIds, () => props.session?.id], async ([ids], _, onCleanup) => {
       <LoadedTools :names="toolNames" :groups="runtime?.tool_groups" :work-mode="workMode"
         :loading="runtimeStatus === 'loading'" :ready="runtime?.ready === true" />
     </div>
-  </aside>
+  </MonitorPanel>
 </template>

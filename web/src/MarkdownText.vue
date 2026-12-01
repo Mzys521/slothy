@@ -1,6 +1,6 @@
 <script lang="ts">
 import MarkdownIt from 'markdown-it'
-import { replyPreview, previewTheme } from './replyPreview'
+import { replyPreview, previewGeistFont, previewTheme } from './replyPreview'
 const markdown = new MarkdownIt({ html: false, breaks: true })
 // Chat output must not fetch remote images. Keep their alt text visible.
 // 聊天输出不得加载远程图片，改为保留其替代文本。
@@ -106,8 +106,8 @@ markdown.renderer.rules.reply_svg = (tokens, index) => tokens[index]!.content
 </script>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
-import { settings, t } from './preferences'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { appearanceScheme, settings, t } from './preferences'
 const props = defineProps<{ text: string; previews?: boolean }>()
 const rendered = computed(() => markdown.render(props.text, {
   previews: props.previews ? {
@@ -116,13 +116,26 @@ const rendered = computed(() => markdown.render(props.text, {
   } : undefined,
 }))
 const container = ref<HTMLElement>()
-const media = matchMedia('(prefers-color-scheme: dark)')
+let themeRevision = 0
 /** Push the current theme into every rendered preview iframe. / 将当前主题同步到所有已渲染的预览 iframe。 */
 function syncTheme() {
-  for (const frame of container.value?.querySelectorAll<HTMLIFrameElement>('iframe[data-preview-id]') ?? []) {
-    const send = () => frame.contentWindow?.postMessage({ kind: 'preview-theme', id: frame.dataset.previewId, theme: previewTheme() }, '*')
-    frame.onload = send
-    send()
+  const revision = ++themeRevision
+  const frames = container.value?.querySelectorAll<HTMLIFrameElement>('iframe[data-preview-id]')
+  if (!frames?.length) return
+  const theme = previewTheme()
+  const send = (frame: HTMLIFrameElement) => frame.contentWindow?.postMessage({
+    kind: 'preview-theme', id: frame.dataset.previewId, theme,
+  }, '*')
+  for (const frame of frames) {
+    frame.onload = () => send(frame)
+    send(frame)
+  }
+  if (theme.font.includes('Geist Variable')) {
+    void previewGeistFont().then(geist => {
+      if (revision !== themeRevision || !container.value) return
+      theme.geist = geist
+      frames.forEach(send)
+    }).catch(() => { /* Use the configured fallback family if the bundled font cannot load. */ })
   }
 }
 /**
@@ -143,11 +156,14 @@ function resize(event: MessageEvent) {
 }
 // Re-sync preview themes after a re-render or a theme, font or mode change.
 // 重新渲染，或主题、字体、模式变化后，重新同步预览主题。
-watch([rendered, () => settings.mode, () => settings.palette, () => settings.customAccent, () => settings.font], () => { void nextTick(syncTheme) })
+watch([
+  rendered, appearanceScheme, () => settings.palette, () => settings.customPalettes[appearanceScheme.value],
+  () => settings.font, () => settings.customFont, () => settings.fontSize,
+], syncTheme, { deep: true, flush: 'post' })
 // Preview iframes report their height and need theme updates while this component is mounted.
 // 预览 iframe 会回报高度，且在本组件挂载期间需要主题更新。
-onMounted(() => { window.addEventListener('message', resize); media.addEventListener('change', syncTheme); syncTheme() })
-onUnmounted(() => { window.removeEventListener('message', resize); media.removeEventListener('change', syncTheme) })
+onMounted(() => { window.addEventListener('message', resize); syncTheme() })
+onUnmounted(() => window.removeEventListener('message', resize))
 </script>
 
 <template>

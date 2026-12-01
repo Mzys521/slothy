@@ -148,7 +148,8 @@ npm run production:audit
 
 构建分四步：渲染层构建（`vite build` + `vue-tsc`）、后端冻结（PyInstaller，
 `core/desktop/service.spec`）、发布准备、NSIS 打包（`electron-builder`）。
-0.1.6 Windows x64 安装包输出为 `web/release/slothy/0.1.6/slothy-0.1.6-x64-Setup.exe`。
+从 0.1.6.1 源码构建的 Windows x64 安装包输出为
+`web/release/slothy/0.1.6.1/slothy-0.1.6.1-x64-Setup.exe`。
 同目录还包含差分映射和解包版应用。构建产物位于本机。
 
 常用子命令：

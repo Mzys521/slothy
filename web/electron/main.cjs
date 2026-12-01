@@ -7,6 +7,8 @@
 const { app, BrowserWindow, clipboard, dialog, ipcMain, net, screen, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
+const { execFile } = require('node:child_process')
+const { promisify } = require('node:util')
 const { fileURLToPath } = require('node:url')
 const { startBackend, stopBackend } = require('./backend.cjs')
 const { selectWorkingDirectory } = require('./directory.cjs')
@@ -68,6 +70,29 @@ function isAppPage(url) {
  */
 function isAppFrame(frame) {
   return Boolean(frame && !frame.parent && isAppPage(frame.url))
+}
+
+/** Read only established system font family names in the desktop user session. / 仅读取当前系统已安装的字体家族名称。 */
+async function listSystemFonts() {
+  if (process.platform !== 'win32') return []
+  const powershell = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  const script = [
+    "$ErrorActionPreference = 'Stop'",
+    "$ProgressPreference = 'SilentlyContinue'",
+    '[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)',
+    'Add-Type -AssemblyName System.Drawing',
+    '$fonts = [System.Drawing.Text.InstalledFontCollection]::new()',
+    'try {',
+    '  $names = @($fonts.Families | ForEach-Object { $_.Name } | Sort-Object -Unique)',
+    '  ConvertTo-Json -InputObject $names -Compress',
+    '} finally { $fonts.Dispose() }',
+  ].join('\n')
+  const { stdout } = await promisify(execFile)(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8', windowsHide: true, timeout: 10_000, maxBuffer: 512 * 1024,
+  })
+  const names = JSON.parse(stdout.trim())
+  if (!Array.isArray(names) || names.some(name => typeof name !== 'string')) throw new Error('Invalid system font list.')
+  return names
 }
 
 /**
@@ -314,6 +339,10 @@ app.whenReady().then(async () => {
   // 目录选择保留在主进程，渲染进程只会收到路径。
   ipcMain.handle('desktop:select-directory', async event => {
     return selectWorkingDirectory(dialog, fromWindow(event))
+  })
+  ipcMain.handle('desktop:list-system-fonts', event => {
+    fromWindow(event)
+    return listSystemFonts()
   })
   ipcMain.handle('desktop:open-artifact', (event, threadId, artifactId) => {
     fromWindow(event)

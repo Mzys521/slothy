@@ -101,7 +101,7 @@ async function load() {
         <h3 class="call-list-title">{{ t('Call details', '调用明细') }}</h3>
         <ModelCallCard v-for="(call, index) in calls" :key="call.model_call_id ?? index" :call="call" :number="index + 1" />
       </template>
-      <details v-if="earlier.length" class="earlier-calls">
+      <details v-if="earlier.length" class="earlier-calls disclosure-surface disclosure-inset">
         <summary>{{ t('Previous turns', '历史轮次的调用') }} · {{ earlier.length }}</summary>
         <ModelCallCard v-for="(call, index) in earlier" :key="call.model_call_id ?? index" :call="call" />
       </details>

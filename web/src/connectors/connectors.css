@@ -45,7 +45,7 @@
 .connector-inventory > header { display: flex; gap: 8px; align-items: baseline; margin-bottom: 2px; }
 .connector-inventory > header h3 { font-size: var(--type-reading); }
 .connector-inventory > header span { font-size: var(--type-sm); font-variant-numeric: tabular-nums; }
-.connector-card, .connector-empty, .connector-help {
+.connector-card, .connector-empty {
   min-width: 0;
   padding: 15px 16px;
   border: 1px solid var(--line);
@@ -93,8 +93,8 @@
 .connector-result-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 10px; }
 .connector-result p { margin-top: 4px; }
 .connector-probe-tools { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: var(--type-sm); }
-.connector-details { margin-top: 12px; padding-top: 6px; border-top: 1px solid var(--line); }
-.connector-help { margin-top: 24px; color: var(--muted); }
+.connector-details { margin-top: 12px; }
+.connector-help { margin-top: 24px; padding: 15px 16px; color: var(--muted); }
 .connectors-page :is(.connector-help, .connector-details, .connector-schema) > summary {
   display: flex;
   align-items: center;
@@ -123,7 +123,7 @@
   padding: 10px 12px;
   background: var(--canvas);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: var(--radius);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: var(--type-sm)/1.6 var(--mono);

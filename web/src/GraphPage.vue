@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, shallowRef, watch, useId } from 'vue'
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch, useId } from 'vue'
 import { select } from 'd3-selection'
 import { zoom, zoomIdentity } from 'd3-zoom'
-import { Hand, Maximize2, Minus, Network, Pause, Play, Plus, RefreshCw, X } from 'lucide-vue-next'
+import { Check, ChevronDown, Hand, Maximize2, Minus, Network, Pause, Play, Plus, RefreshCw, X } from 'lucide-vue-next'
 import { type GraphPoint, type MemoryGraphResponse } from './graph'
 import { GraphMotion } from './graphMotion'
 import { t } from './preferences'
@@ -30,6 +30,11 @@ const focusWarning = ref('')
 const limit = ref(100)
 let graphRevision = 0
 const target = ref('')
+const targetPickerOpen = ref(false)
+const targetFilter = ref('')
+const targetTrigger = ref<HTMLButtonElement>()
+const targetPanel = ref<HTMLElement>()
+const targetPanelId = useId() + '-graph-target-options'
 const relation = ref('related')
 const directed = ref(false)
 const saving = ref(false)
@@ -118,10 +123,19 @@ const labelPoints = computed(() => selectedPoint.value
   ? [...available.value.filter(point => point.id !== selected.value), selectedPoint.value]
   : available.value)
 const connected = computed(() => (live.value?.edges ?? []).filter(edge => edge.source === selected.value || edge.target === selected.value))
+const nodesById = computed(() => new Map(live.value?.nodes.map(node => [node.id, node])))
+const selectedType = computed(() => memoryTypes.find(type => type.id === selectedPoint.value?.type))
+const memoryId = computed(() => selectedPoint.value?.fact_ids?.[0] ?? selectedPoint.value?.memory)
+const selectedTarget = computed(() => target.value !== selected.value ? nodesById.value.get(target.value) : undefined)
+const targetOptions = computed(() => {
+  const query = targetFilter.value.trim().toLocaleLowerCase()
+  return (live.value?.nodes ?? []).filter(node => node.id !== selected.value && node.label.toLocaleLowerCase().includes(query))
+})
 // Reload when a focus id asks for a memory that is not inside the current graph window.
 // 当请求定位的记忆不在当前图谱窗口内时重新加载。
 watch(selected, () => {
   target.value = ''; deleting.value = ''; relationError.value = ''; focusWarning.value = ''
+  targetPickerOpen.value = false
   if (selected.value && !loading.value && !available.value.some(point => point.id === selected.value)) void loadGraph()
 })
 // Zoom/pan: the wheel always zooms; dragging starts outside nodes so node gestures keep working.
@@ -198,6 +212,9 @@ async function loadGraph() {
 function edgeKey(edge: MemoryGraphResponse['edges'][number]) {
   return edge.id ?? JSON.stringify([edge.source, edge.target, edge.directed, edge.relation])
 }
+function relatedNodeId(edge: MemoryGraphResponse['edges'][number]) {
+  return edge.source === selected.value ? edge.target : edge.source
+}
 /**
  * Describe an edge from the selected node's point of view, including its direction.
  * 从当前选中节点的视角描述一条连线及其方向。
@@ -206,20 +223,37 @@ function edgeKey(edge: MemoryGraphResponse['edges'][number]) {
  * @returns Localized direction marker plus the other end's title. / 本地化方向标记与另一端节点标题。
  */
 function linkedLabel(edge: MemoryGraphResponse['edges'][number]) {
-  const other = available.value.find(point => point.id === (edge.source === selected.value ? edge.target : edge.source))
-  return (edge.directed ? (edge.source === selected.value ? '→ ' : '← ') : '↔ ') + (other ? nodeLabel(other) : '')
+  const label = nodesById.value.get(relatedNodeId(edge))?.label || t('Related node', '关联节点')
+  return (edge.directed ? (edge.source === selected.value ? '→ ' : '← ') : '↔ ') + label
 }
 function relationshipLabel(edge: Pick<MemoryGraphResponse['edges'][number], 'origin' | 'relation'>) {
   if (edge.origin === 'membership') return t('Fact contains concept', '事实涉及概念')
   const relation = edge.relation === 'proficiency' ? t('Proficiency in', '熟练度对应技能') : edge.relation
   return relation + ' · ' + (edge.origin === 'semantic' ? t('Semantic fact', '语义事实') : t('Manual', '手动关联'))
 }
+async function toggleTargetPicker() {
+  targetPickerOpen.value = !targetPickerOpen.value
+  if (!targetPickerOpen.value) return
+  targetFilter.value = ''
+  await nextTick()
+  targetPanel.value?.scrollIntoView({ block: 'nearest' })
+}
+function closeTargetPicker() {
+  targetPickerOpen.value = false
+  targetTrigger.value?.focus()
+}
+function chooseTarget(id: string) {
+  target.value = id
+  closeTargetPicker()
+}
 /** Persist a new manual relationship between two graph nodes. / 保存两个节点之间的手动关联。 */
 async function saveRelationship() {
-  if (!selected.value || !target.value || !relation.value.trim() || saving.value || loading.value) return
+  const chosen = selectedTarget.value
+  if (!selected.value || !chosen || !relation.value.trim() || saving.value || loading.value) return
+  targetPickerOpen.value = false
   saving.value = true; relationError.value = ''
   try {
-    await workRequest('/graph/links', 'PUT', { source_id: selected.value, target_id: target.value, relation: relation.value.trim(), relevance: .7, directed: directed.value })
+    await workRequest('/graph/links', 'PUT', { source_id: selected.value, target_id: chosen.id, relation: relation.value.trim(), relevance: .7, directed: directed.value })
     target.value = ''; await loadGraph()
   } catch (error) { relationError.value = error instanceof Error ? error.message : String(error) }
   finally { saving.value = false }
@@ -257,6 +291,15 @@ function nodeLabel(point: GraphPoint) {
  */
 function clearFromCanvas(event: MouseEvent) {
   if (!(event.target as Element).closest('.graph-node')) selected.value = ''
+}
+function clearFromEscape(event: KeyboardEvent) {
+  if (event.defaultPrevented) return
+  if (targetPickerOpen.value) {
+    event.preventDefault()
+    closeTargetPicker()
+    return
+  }
+  selected.value = ''
 }
 /** Restore the default zoom and pan transform. / 恢复默认的缩放与平移变换。 */
 function reset() {
@@ -344,14 +387,12 @@ function releaseDrag() {
 }
 /** Emit the selected memory id so the parent opens its detail view. / 抛出选中记忆 id，由父组件打开详情。 */
 function openMemory() {
-  if (selectedPoint.value?.memory) {
-    emit('detail', selectedPoint.value.fact_ids?.[0] ?? selectedPoint.value.memory)
-  }
+  if (memoryId.value) emit('detail', memoryId.value)
 }
 </script>
 
 <template>
-  <main class="graph-page" :class="{ 'graph-motion-running': animating, 'graph-node-dragging': dragging }" :data-motion-state="motionState" @keydown.esc.stop="selected = ''">
+  <main class="graph-page" :class="{ 'graph-motion-running': animating, 'graph-node-dragging': dragging }" :data-motion-state="motionState" @keydown.esc.stop="clearFromEscape">
     <header class="graph-toolbar">
       <h1><Network />{{ t('Graph', '图谱') }}</h1>
       <div class="graph-actions">
@@ -398,31 +439,123 @@ function openMemory() {
         </g>
       </g>
     </svg>
-    <aside v-if="selectedPoint" class="graph-selection" :aria-label="t('Memory relationships', '记忆关联')">
-      <header><h2>{{ selectedPoint.title }}</h2><button class="icon-button" :aria-label="t('Close', '关闭')" @click="selected = ''"><X /></button></header>
-      <button class="text-link" @click="openMemory">{{ t('Open memory details', '查看记忆详情') }}</button>
-      <p v-if="selectedPoint.scope" class="muted">{{ memoryScope(selectedPoint.scope, t) }}</p><p v-if="selectedPoint.effective_frequency != null" class="muted">{{ t('Concept confirmations', '概念确认会话') }} {{ selectedPoint.effective_frequency }} · {{ t('Frequency strength', '频次强度') }} {{ (selectedPoint.strength ?? 0).toFixed(2) }}</p>
-      <p v-if="!connected.length" class="muted">{{ t('No relationships yet.', '暂无关联。') }}</p>
-      <div v-for="edge in connected" :key="edgeKey(edge)" class="graph-relationship">
-        <p>{{ linkedLabel(edge) }}</p><small class="muted">{{ relationshipLabel(edge) }}</small><small v-if="edge.origin === 'semantic' && edge.effective_frequency != null">{{ t('Confirmed sessions', '有效确认会话') }} {{ edge.effective_frequency }} · {{ t('Frequency strength', '频次强度') }} {{ (edge.strength ?? 0).toFixed(2) }}</small>
-        <button v-if="edge.fact_id" class="text-link" @click="emit('detail', edge.fact_id)">{{ t('Open source fact', '查看来源事实') }}</button>
-        <template v-else-if="deleting === edgeKey(edge)"><p>{{ t('Remove this relationship?', '解除这条关联？') }}</p><button class="quiet-button" :disabled="saving" @click="deleting = ''">{{ t('Cancel', '取消') }}</button><button class="quiet-button" :disabled="saving || loading" @click="removeRelationship(edge)">{{ t('Confirm removal', '确认解除') }}</button></template>
-        <button v-else class="text-link" :disabled="saving" @click="deleting = edgeKey(edge)">{{ t('Remove relationship', '解除关联') }}</button>
-      </div>
-      <form class="graph-link-form" @submit.prevent="saveRelationship">
-        <label for="graph-target">{{ t('Link another node', '关联另一个节点') }}</label>
-        <select id="graph-target" v-model="target" required><option value="" disabled>{{ t('Choose a node', '选择节点') }}</option><option v-for="point in available.filter(point => point.id !== selected)" :key="point.id" :value="point.id">{{ nodeLabel(point) }}</option></select>
-        <label for="graph-relation">{{ t('Relationship', '关联说明') }}</label><input id="graph-relation" v-model="relation" required maxlength="100">
-        <label class="check-line"><input v-model="directed" type="checkbox">{{ t('Directed: current → target node', '有向关系：当前节点 → 目标节点') }}</label>
+    <aside v-if="selectedPoint" class="graph-selection disclosure-surface disclosure-inset" :aria-label="t('Memory relationships', '记忆关联')">
+      <header>
+        <h2>{{ nodeLabel(selectedPoint) }}</h2>
+        <button type="button" class="icon-button" :aria-label="t('Close', '关闭')" @click="selected = ''"><X /></button>
+      </header>
+      <section class="graph-detail-card disclosure-surface">
+        <div v-if="selectedType || selectedPoint.scope" class="graph-node-meta muted">
+          <span v-if="selectedType">{{ t(selectedType.en, selectedType.zh) }}</span>
+          <span v-if="selectedPoint.scope">{{ memoryScope(selectedPoint.scope, t) }}</span>
+        </div>
+        <p v-if="selectedPoint.effective_frequency != null" class="muted">
+          {{ t('Concept confirmations', '概念确认会话') }} {{ selectedPoint.effective_frequency }} · {{ t('Frequency strength', '频次强度') }} {{ (selectedPoint.strength ?? 0).toFixed(2) }}
+        </p>
+        <div v-if="memoryId" class="graph-card-actions">
+          <button type="button" class="graph-card-button" @click="openMemory">{{ t('Open memory details', '查看记忆详情') }}</button>
+        </div>
+      </section>
+      <section class="graph-related-cards">
+        <h3>{{ t('Relationships', '已有关联') }}</h3>
+        <p v-if="!connected.length" class="graph-detail-card disclosure-surface muted">{{ t('No relationships yet.', '暂无关联。') }}</p>
+        <article v-for="edge in connected" :key="edgeKey(edge)" class="graph-relationship graph-detail-card disclosure-surface">
+          <h4>{{ linkedLabel(edge) }}</h4>
+          <p class="muted">{{ relationshipLabel(edge) }}</p>
+          <p v-if="edge.origin === 'semantic' && edge.effective_frequency != null" class="muted">
+            {{ t('Confirmed sessions', '有效确认会话') }} {{ edge.effective_frequency }} · {{ t('Frequency strength', '频次强度') }} {{ (edge.strength ?? 0).toFixed(2) }}
+          </p>
+          <div class="graph-card-actions">
+            <button v-if="nodesById.has(relatedNodeId(edge))" type="button" class="graph-card-button" @click="selected = relatedNodeId(edge)">{{ t('View node', '查看节点') }}</button>
+            <button v-if="edge.fact_id" type="button" class="graph-card-button" @click="emit('detail', edge.fact_id)">{{ t('Open source fact', '查看来源事实') }}</button>
+            <button v-else-if="deleting !== edgeKey(edge)" type="button" class="graph-card-button" :disabled="saving" @click="deleting = edgeKey(edge)">{{ t('Remove relationship', '解除关联') }}</button>
+          </div>
+          <div v-if="!edge.fact_id && deleting === edgeKey(edge)" class="graph-remove-confirm disclosure-surface disclosure-inset">
+            <p>{{ t('Remove this relationship?', '解除这条关联？') }}</p>
+            <div class="graph-card-actions">
+              <button type="button" class="graph-card-button" :disabled="saving" @click="deleting = ''">{{ t('Cancel', '取消') }}</button>
+              <button type="button" class="graph-card-button" :disabled="saving || loading" @click="removeRelationship(edge)">{{ t('Confirm removal', '确认解除') }}</button>
+            </div>
+          </div>
+        </article>
+      </section>
+      <form class="graph-link-form graph-detail-card disclosure-surface" @submit.prevent="saveRelationship">
+        <h3>{{ t('Link another node', '关联另一个节点') }}</h3>
+        <button ref="targetTrigger" type="button" class="graph-choice graph-target-trigger"
+          :aria-label="selectedTarget ? t('Target node: ', '目标节点：') + selectedTarget.label : t('Choose a node', '选择节点')"
+          :aria-expanded="targetPickerOpen" :aria-controls="targetPickerOpen ? targetPanelId : undefined"
+          :disabled="saving || loading || nodesById.size < 2" @click="toggleTargetPicker">
+          <span>{{ selectedTarget?.label || t('Choose a node', '选择节点') }}</span><ChevronDown aria-hidden="true" />
+        </button>
+        <div v-if="targetPickerOpen" :id="targetPanelId" ref="targetPanel" class="graph-target-panel disclosure-surface disclosure-inset">
+          <input v-model="targetFilter" type="search" :placeholder="t('Filter nodes', '筛选节点')"
+            :aria-label="t('Filter nodes', '筛选节点')" @keydown.enter.prevent>
+          <div class="graph-target-options" role="group" :aria-label="t('Available nodes', '可选节点')">
+            <button v-for="node in targetOptions" :key="node.id" type="button" class="graph-choice" :data-graph-target="node.id"
+              :aria-pressed="target === node.id" @click="chooseTarget(node.id)">
+              <span>{{ node.label || t('Related node', '关联节点') }}</span><Check v-if="target === node.id" aria-hidden="true" />
+            </button>
+            <p v-if="!targetOptions.length" class="muted" role="status">{{ t('No matching nodes.', '没有匹配的节点。') }}</p>
+          </div>
+        </div>
+        <label for="graph-relation">{{ t('Relationship', '关联说明') }}</label>
+        <input id="graph-relation" v-model="relation" required maxlength="100">
+        <div class="graph-directions" role="group" :aria-label="t('Relationship direction', '关联方向')">
+          <button type="button" class="graph-choice" :aria-pressed="!directed" :disabled="saving" @click="directed = false">{{ t('Undirected', '无向') }}</button>
+          <button type="button" class="graph-choice" :aria-pressed="directed" :disabled="saving" @click="directed = true"
+            :title="t('Current node → target node', '当前节点 → 目标节点')">{{ t('Directed', '有向') }} →</button>
+        </div>
         <p v-if="relationError" role="alert">{{ relationError }}</p>
-        <button class="accent-button" :disabled="saving || loading || !target || !relation.trim()">{{ t('Save relationship', '保存关联') }}</button>
+        <button type="submit" class="accent-button" :disabled="saving || loading || !selectedTarget || !relation.trim()">{{ t('Save relationship', '保存关联') }}</button>
       </form>
     </aside>
     <footer class="graph-footer">
       <span v-for="type in memoryTypes" :key="type.id" :data-memory-type="type.id" class="graph-type"><i aria-hidden="true"></i>{{ t(type.en, type.zh) }}</span>
       <span class="graph-importance"><svg width="66" height="26" viewBox="0 0 66 26" aria-hidden="true"><circle cx="5" cy="13" r="4"/><circle cx="24" cy="13" r="7"/><circle cx="51" cy="13" r="12"/></svg>{{ t('Dot size · Importance', '点大小 · 重要性') }}</span>
       <span><svg width="46" height="24" viewBox="0 0 46 24" aria-hidden="true"><path d="M1 12h44"/></svg>{{ t('Line · Relationship', '连线 · 关联') }}</span>
-      <button v-if="(selectedPoint?.memory || selectedPoint?.fact_ids?.length)" class="text-link graph-open" @click="openMemory">{{ t('Open memory', '打开记忆') }}</button>
+      <button v-if="memoryId" class="text-link graph-open" @click="openMemory">{{ t('Open memory', '打开记忆') }}</button>
     </footer>
   </main>
 </template>
+
+<style scoped>
+.graph-selection { display: grid; align-content: start; gap: 12px; }
+.graph-selection > header { margin-bottom: 0; }
+.graph-selection :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.graph-detail-card { display: grid; gap: 8px; padding: 12px; overflow-wrap: anywhere; }
+.graph-detail-card p, .graph-detail-card label { font-size: var(--type-sm); }
+.graph-detail-card :is(h3, h4), .graph-related-cards > h3 { font-size: var(--type-body); font-weight: 600; }
+.graph-node-meta, .graph-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.graph-node-meta > span {
+  padding: 3px 7px;
+  border-radius: var(--radius);
+  background: var(--neutral);
+  font-size: var(--type-sm);
+}
+.graph-related-cards { display: grid; gap: 8px; }
+.graph-relationship, .graph-link-form { margin-top: 0; }
+.graph-card-button, .graph-choice {
+  min-height: 34px;
+  padding: 6px 9px;
+  border-radius: var(--radius);
+  background: var(--neutral);
+  font-size: var(--type-sm);
+}
+.graph-card-button:not(:disabled):hover, .graph-choice:not(:disabled):hover,
+.graph-choice[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-wash); }
+.graph-remove-confirm { display: grid; gap: 6px; padding: 8px; }
+.graph-target-trigger, .graph-target-options .graph-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  width: 100%;
+  text-align: start;
+}
+.graph-choice svg { width: 15px; height: 15px; flex: none; }
+.graph-target-trigger[aria-expanded="true"] svg { transform: rotate(180deg); }
+.graph-target-panel { display: grid; gap: 6px; padding: 8px; }
+.graph-target-options { display: grid; gap: 4px; max-height: min(11rem, 25dvh); overflow: auto; padding: 4px; }
+.graph-target-panel input, .graph-link-form > input { width: 100%; min-width: 0; }
+.graph-directions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+</style>

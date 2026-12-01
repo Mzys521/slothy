@@ -4,8 +4,11 @@
  * 用户偏好存储：语言、外观、定制记忆开关以及 localStorage 助手。
  */
 
-import { computed, reactive, watch } from 'vue'
-import { DEFAULT_ACCENT, customAccentTokens, normalizeAccent, savedPalette } from './appearance'
+import { computed, reactive, ref, watch } from 'vue'
+import {
+  DEFAULT_FONT_SIZE, TYPE_SIZES, customPaletteTokens, normalizeFontName, normalizeFontSize,
+  savedColorMode, savedCustomPalettes, savedFont, savedFontSize, savedPalette, type ColorScheme, type CustomPalettes,
+} from './appearance'
 
 /**
  * Reads and JSON-parses a localStorage entry.
@@ -46,25 +49,39 @@ const saved = readLocal<Partial<{
   mode: string
   palette: string
   customAccent: string
+  customPalettes: CustomPalettes
   font: string
+  customFont: string
+  fontSize: number
   fontScale: number
   language: string
   personalizedMemory: boolean
   appearanceVersion: number
 }>>('adaptive.preferences', {})
+const appearanceVersion = 5
+const previousTextColors = (saved.appearanceVersion ?? 0) < appearanceVersion
+  ? readLocal<Partial<Record<ColorScheme, unknown>>>('adaptive.customPaletteTextColors', {})
+  : undefined
 
 // Reactive singleton; defaults to Chinese UI, dark mode and the accent palette.
 // 响应式单例；默认中文界面、深色模式与强调色配色。
 export const settings = reactive({
   language: saved.language ?? 'zh-CN',
   personalizedMemory: saved.personalizedMemory ?? readLocal('adaptive.useMemory', true),
-  mode: saved.appearanceVersion ? saved.mode ?? 'dark' : 'dark',
+  mode: savedColorMode(saved.appearanceVersion ? saved.mode : undefined),
   palette: savedPalette(saved.palette),
-  customAccent: normalizeAccent(saved.customAccent) ?? DEFAULT_ACCENT,
-  font: saved.font === 'geist' || saved.font === 'serif' ? saved.font : 'system',
-  fontScale: [0.9, 1, 1.15, 1.3].includes(Number(saved.fontScale)) ? Number(saved.fontScale) : 1,
-  appearanceVersion: 3,
+  customPalettes: savedCustomPalettes(saved.customPalettes, saved.customAccent, previousTextColors),
+  font: savedFont(saved.font),
+  customFont: normalizeFontName(saved.customFont) ?? '',
+  fontSize: savedFontSize(saved.fontSize, saved.fontScale),
+  appearanceVersion,
 })
+
+const media = typeof window === 'undefined' ? undefined : window.matchMedia?.('(prefers-color-scheme: dark)')
+const systemDark = ref(media?.matches ?? true)
+media?.addEventListener('change', event => { systemDark.value = event.matches })
+export const appearanceScheme = computed(() => settings.mode === 'system'
+  ? (systemDark.value ? 'dark' : 'light') : settings.mode)
 
 /** Whether the UI currently renders Chinese copy. / 界面当前是否使用中文文案。 */
 export const zh = computed(() => settings.language === 'zh-CN')
@@ -89,8 +106,17 @@ watch(settings, () => {
   root.dataset.palette = settings.palette
   root.dataset.font = settings.font
   root.lang = settings.language
-  for (const [token, value] of Object.entries(customAccentTokens(settings.customAccent))) root.style.setProperty(token, value)
-  const base: Record<string, number> = { xs: 11, sm: 12, body: 14, reading: 16, section: 18, title: 24, hero: 32 }
-  for (const [name, size] of Object.entries(base)) root.style.setProperty(`--type-${name}`, `${Math.round(size * settings.fontScale)}px`)
+  const font = normalizeFontName(settings.customFont)
+  root.style.setProperty('--custom-font', font ? JSON.stringify(font) : 'system-ui')
+  const scale = (normalizeFontSize(settings.fontSize) ?? DEFAULT_FONT_SIZE) / DEFAULT_FONT_SIZE
+  for (const [name, size] of Object.entries(TYPE_SIZES)) {
+    root.style.setProperty(`--type-${name}`, `${Math.round(size * scale)}px`)
+  }
   writeLocal('adaptive.preferences', settings)
 }, { immediate: true })
+
+watch(() => settings.customPalettes, palettes => {
+  for (const [token, value] of Object.entries(customPaletteTokens(palettes))) {
+    document.documentElement.style.setProperty(token, value)
+  }
+}, { deep: true, immediate: true })

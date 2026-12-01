@@ -1,0 +1,38 @@
+:root {
+  --disclosure-radius: var(--radius-surface);
+  --disclosure-outline: inset 0 0 0 1px var(--line);
+}
+
+/* Expandable content panels opt in with this class. */
+.disclosure-surface {
+  --disclosure-fill: var(--surface);
+  min-inline-size: 0;
+  border-radius: var(--disclosure-radius);
+  background-color: var(--disclosure-fill);
+  color: var(--ink);
+  box-shadow: var(--disclosure-outline);
+}
+.disclosure-inset { --disclosure-fill: var(--canvas); }
+
+:where(details.disclosure-surface) { padding: 6px 10px; overflow-wrap: anywhere; }
+:where(details.disclosure-surface) > summary { padding: 4px; border-radius: var(--radius); }
+:where(details.disclosure-surface) > summary:hover { background-color: var(--neutral); }
+
+/* Only settings selects that opt in use the rounded picker. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  .disclosure-select, .disclosure-select::picker(select) { appearance: base-select; }
+  .disclosure-select::picker(select) {
+    border: 0;
+    border-radius: var(--disclosure-radius);
+    background-color: var(--surface);
+    color: var(--ink);
+    box-shadow: var(--disclosure-outline);
+    margin-block: 4px;
+    padding: 5px;
+  }
+  .disclosure-select option { border-radius: var(--radius); padding: 7px 10px; }
+  .disclosure-select option:not(:disabled):is(:hover, :focus-visible, :checked) {
+    background-color: var(--accent-wash);
+    color: var(--accent-ink);
+  }
+}

@@ -208,7 +208,7 @@ function remove() {
           @test="consent = { item, action: 'test' }" @refresh="consent = { item, action: 'refresh' }"
           @remove="deletion = item; error = ''; notice = ''" />
       </section>
-      <details :key="kind" class="connector-help">
+      <details :key="kind" class="connector-help disclosure-surface">
         <summary><ChevronDown aria-hidden="true" />{{ t('Formats, permissions & help', '导入格式、权限与帮助') }}</summary>
         <template v-if="kind === 'skill'">
           <p>{{ t('Use a ZIP containing exactly one SKILL.md. The Agent can read UTF-8 reference files with read_skill_file. Importing or saving a Skill does not run its scripts.', 'ZIP 中需有且仅有一个 SKILL.md。Agent 可通过 read_skill_file 读取 UTF-8 参考文件，导入和保存均不会执行包内脚本。') }}</p>
