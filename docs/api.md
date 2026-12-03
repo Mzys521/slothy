@@ -46,6 +46,10 @@ the port is assigned at startup.
 | GET | `/settings/memory` | saved and applied revisions, pending application and capacity |
 | PATCH | `/settings/memory` | update configuration with revision check |
 
+Model entries from `GET /models` and provider discovery include `image_input`.
+It is `true` for supported image input, `false` for unsupported input, and `null`
+if the capability is unknown. Provider model settings also accept this field.
+
 ## 3. Account
 
 | Method | Path | Purpose |
@@ -156,6 +160,12 @@ across restarts.
 Reusing a `file_request_id` within its conversation returns the saved attachment.
 Unreadable documents return `422 ATTACHMENT_UNREADABLE`. History can mark a missing
 attachment with `missing: true`.
+
+Still PNG, JPEG, WebP, and GIF uploads are validated and return an image `media_type`.
+The upload limit is 5 MiB per image. Pass the returned IDs in `attachment_ids` in
+`POST /chat`. If the request uses text alone because of the model's image capability
+or the 20 MiB image budget per turn, `memory_trace.image_input_warning` is
+`unsupported`, `unverified`, or `too_large`.
 
 ## 6. Chat and run control
 
@@ -445,3 +455,30 @@ by the server and downloads use the existing artifact endpoint. Commands do not 
 tool calls or model usage. `command_events` and `reference_events` are local metadata;
 reference success rate is unknown until a preflight has occurred. `/stop` aborts the
 active request and `/retry` can use the existing resume endpoint.
+
+## Tother collaboration
+
+Tother sessions are scoped by `workspace_id`. The endpoints below are available in
+the development build. Starting, approving, and resuming a run return `202`. Read
+the run to follow changes in task status and results.
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET/POST | `/tother/agents` | list registered agents or register an A2A Agent Card |
+| PUT/DELETE | `/tother/agents/{agent_id}` | update or remove a registered agent |
+| GET | `/tother/agents/local` | discover local agents and report connection status |
+| POST | `/tother/agents/local/{candidate_id}/connect` | connect a discovered agent. Codex adapter installation requires `install_adapter: true` |
+| POST | `/tother/agents/custom` | validate and register an ACP adapter using `name`, `runner` (`exe` or `node`), absolute `executable`, and optional `arguments` |
+| DELETE | `/tother/agents/custom/{candidate_id}` | remove a custom ACP adapter |
+| POST | `/tother/agents/{agent_id}/options` | read available model and reasoning settings |
+| GET/POST | `/tother/sessions` | list sessions with an optional `workspace_id` filter, or create a session |
+| GET | `/tother/sessions/{session_id}` | read a session and its run history |
+| POST | `/tother/sessions/{session_id}/runs` | draft a run from an objective and selected agents |
+| GET | `/tother/sessions/{session_id}/runs/{run_id}` | read the run, tasks, and results |
+| PUT | `/tother/sessions/{session_id}/runs/{run_id}/draft` | edit a draft with its current revision |
+| POST | `/tother/sessions/{session_id}/runs/{run_id}/approve` | approve and start the run |
+| POST | `/tother/sessions/{session_id}/runs/{run_id}/resume` | continue eligible tasks |
+| POST | `/tother/sessions/{session_id}/runs/{run_id}/discard` | discard a draft |
+| GET | `/tother/sessions/{session_id}/runs/{run_id}/tasks/{task_id}/changes` | preview proposed file changes |
+| GET | `/tother/sessions/{session_id}/runs/{run_id}/tasks/{task_id}/attempts` | list task attempts |
+| POST | `/tother/sessions/{session_id}/runs/{run_id}/tasks/{task_id}/action` | act on a specific attempt, including file apply and restore |

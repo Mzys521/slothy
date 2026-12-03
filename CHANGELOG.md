@@ -9,6 +9,40 @@ the four-part Windows version followed by a prerelease suffix.
 > 0.1.0 – 0.3.0). This line continues with the current desktop application and
 > keeps that history for reference.
 
+## [Unreleased]
+
+### 新增
+
+- 新增 Tother 多 Agent 工作台。可选工作区和参与者，生成并审批分工，在画布查看任务依赖、执行记录与结果。
+- 新增 OpenCode、DeepSeek Harness 和 Codex 的本机接入，以及经过握手验证的自定义 ACP 接入。
+- 聊天支持上传、拖入和粘贴图片，按所选模型的图片能力发送，并在仅发送文本时提示原因。
+
+### 修复
+
+- 将 Tother 会话和参考文件解析绑定到指定工作区，支持继续可恢复的任务并保留已完成结果。
+- 开始、任务和结束卡片均可拖动。拖动时连接线保持平滑曲线，允许重叠。
+- 移除 Tother 输入框内层的焦点描边，保留外层焦点提示。
+
+### 文档
+
+- 更新[快速开始](docs/getting-started.zh-CN.md)和 [API 参考](docs/api.zh-CN.md)，补充 Agent 发现、协作恢复和图片输入的用法及限制。
+
+### Added
+
+- Add the Tother multi-agent workbench with workspace selection, participant management, plan approval, and a canvas for task dependencies, history, and results.
+- Discover local OpenCode, DeepSeek Harness, and Codex agents, and validate custom ACP adapters before registering them.
+- Support uploading, dropping, and pasting images into chat. Use the selected model's image capability and show a notice when the request proceeds with text alone.
+
+### Fixed
+
+- Scope Tother sessions and file references to the selected workspace. Resume eligible tasks and preserve completed results.
+- Make start, task, and end cards draggable with smooth connections that can overlap.
+- Keep focus feedback on the outer Tother composer and remove the inner textarea outline.
+
+### Documentation
+
+- Update the [getting started guide](docs/getting-started.md) and [API reference](docs/api.md) with agent discovery, run recovery, and image input.
+
 ## [0.1.6.1] — 2026-12-01
 
 [简体中文 / English release notes](docs/releases/0.1.6.1.md)

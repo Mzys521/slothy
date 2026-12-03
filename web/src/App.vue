@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { Archive, BookOpen, Copy, Ellipsis, Folder, FolderOpen, FolderPlus, GitFork, MessageCirclePlus, MessageSquare, Network, PanelLeftClose, PanelLeftOpen, Pin, PinOff, Plug, Plus, Settings, SquarePen, Trash2, UserRound } from 'lucide-vue-next'
 import ChatPage from './ChatPage.vue'
 import MemoryPage from './MemoryPage.vue'
@@ -18,11 +18,14 @@ import SettingsLayout from './SettingsLayout.vue'
 import { configurationError, configurationLoaded, configurationLoading, loadProviderSettings, setupRequired } from './providerSettings'
 import { developmentOnboarding } from './providerForm'
 import { accountProfile, loadAccount } from './account'
-import { activeSession, activeWorkspace, archiveSession, cleanupConflict, cleanupConflictMessage, createWorkspace, forkSession, newChat, personalWorkspaceId, removeWorkspace, renameWorkspace, runningSessions, selectSession, sessions, sessionWorkspace, syncWorkspaceData, workspaceName, workspaceDirectory, workspaces, type Session } from './chat'
-import { t, zh } from './preferences'
+import { activeSession, activeWorkspace, archiveSession, cleanupConflict, cleanupConflictMessage, createWorkspace, forkSession, newChat, personalWorkspaceId, removeWorkspace, renameWorkspace, runningSessions, selectSession, selectWorkspace, sessions, sessionWorkspace, syncWorkspaceData, workspaceName, workspaceDirectory, workspaces, type ChatMode, type Session } from './chat'
+import { readLocal, t, writeLocal, zh } from './preferences'
 import { threadPath, workRequest } from './workApi'
 import { copyText } from './clipboard'
+import { totherRequest, type Session as TotherSession } from './tother/api'
 import { minimumSidebarWidth, useSidebarLayout } from './useSidebarLayout'
+
+const TotherPage = defineAsyncComponent(() => import('./TotherPage.vue'))
 
 const account = [
   { id: 'account', en: 'My profile', zh: '用户主页', icon: UserRound },
@@ -48,6 +51,14 @@ const onboardingBlocking = computed(() => onboardingOpen.value || onboardingVisi
 const conversationGeneration = ref(0)
 const settingsPage = computed(() => page.value === 'settings' || page.value.startsWith('settings/'))
 const conversationPage = computed(() => page.value === 'workspace' || page.value === 'chat' || page.value === 'memory-detail')
+const totherMode = ref(readLocal('adaptive.totherMode', false))
+const inTother = computed(() => conversationPage.value && page.value !== 'memory-detail' && totherMode.value)
+const totherSessions = ref<TotherSession[]>([])
+const totherSelections = ref<Partial<Record<string, string>>>({})
+const totherSelection = computed(() => totherSelections.value[activeWorkspace.value])
+const totherDraft = ref(0)
+let totherIndexVersion = 0
+watch(totherMode, value => writeLocal('adaptive.totherMode', value))
 const selectedMemory = ref('')
 const memoryOrigin = ref<Page>('workspace')
 const graphNode = ref('')
@@ -80,6 +91,11 @@ const affectedSessions = computed(() => {
   const target = editTarget.value
   return target?.kind === 'workspace' ? sessions.value.filter(item => sessionWorkspace(item) === target.id) : []
 })
+const affectedSessionCount = computed(() => {
+  const target = editTarget.value
+  if (target?.kind !== 'workspace') return 0
+  return affectedSessions.value.length + totherSessions.value.filter(item => item.workspace_id === target.id).length
+})
 const actionNotice = ref('')
 const archiving = ref(new Set<string>())
 const forking = ref(new Set<string>())
@@ -93,14 +109,22 @@ const duplicateWorkspace = computed(() => {
   const name = workspaceDraft.value.trim().toLowerCase()
   return Boolean(name) && workspaces.value.some(workspace => workspace.id !== editingId && workspaceName(workspace.id).toLowerCase() === name)
 })
-// Group sessions under their workspace, hiding archived rows and putting pinned rows first.
-// 按工作区归组会话，隐藏归档行并优先显示置顶行。
+type TotherRow = { mode: 'tother'; id: string; workspaceId: string; title: string; createdAt: number; pinnedAt?: undefined; status: TotherSession['status'] }
+type WorkspaceSession = Session | TotherRow
+
+// Group both runtimes' sessions in the same workspace tree. / 将两套运行时的会话放进同一工作区目录。
 const workspaceTree = computed(() => workspaces.value.map(workspace => {
-  const entries = sessions.value.filter(item => sessionWorkspace(item) === workspace.id)
+  const native = sessions.value.filter(item => !item.archived && sessionWorkspace(item) === workspace.id)
+  const collaboration: TotherRow[] = totherSessions.value
+    .filter(item => item.workspace_id === workspace.id)
+    .map(item => ({ mode: 'tother', id: item.id, workspaceId: item.workspace_id, title: item.title,
+      createdAt: Date.parse(item.created_at), status: item.status }))
+  const items: WorkspaceSession[] = [...native, ...collaboration]
+  items.sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0))
   return {
     id: workspace.id,
-    hasCurrentSession: conversationPage.value && entries.some(item => item.id === activeSession.value),
-    items: entries.filter(item => !item.archived).sort((a, b) => (b.pinnedAt ?? 0) - (a.pinnedAt ?? 0)),
+    hasCurrentSession: inTother.value ? workspace.id === activeWorkspace.value : native.some(currentSession),
+    items,
   }
 }))
 // Expand the newly active workspace and create a draft session when it is empty.
@@ -121,10 +145,24 @@ watch(() => sessions.value.some(item => sessionWorkspace(item) === activeWorkspa
  * @param item - Session to describe. / 待描述的会话。
  * @returns Localized running, approval, finished or ready label. / 本地化的运行、审批、已结束或就绪文案。
  */
-function sessionStatus(item: Session) {
-  if (runningSessions.has(item.id)) return t('Running', '运行中')
-  if (item.pendingReview) return t('Awaiting approval', '等待确认')
+function sessionStatus(item: WorkspaceSession) {
+  if (sessionRunning(item)) return t('Running', '运行中')
+  if (sessionPending(item)) return t('Awaiting approval', '等待确认')
+  if (item.mode === 'tother') return item.status ? t('Finished', '已结束') : t('Ready', '就绪')
   return item.turns.length ? t('Finished', '已结束') : t('Ready', '就绪')
+}
+
+function sessionRunning(item: WorkspaceSession) {
+  return item.mode === 'tother' ? item.status === 'planning' || item.status === 'running' : runningSessions.has(item.id)
+}
+
+function sessionPending(item: WorkspaceSession) {
+  return item.mode === 'tother' ? item.status === 'draft' : Boolean(item.pendingReview)
+}
+
+function currentSession(item: WorkspaceSession) {
+  if (item.mode === 'tother') return inTother.value && activeWorkspace.value === item.workspaceId && totherSelection.value === item.id
+  return conversationPage.value && !inTother.value && activeSession.value === item.id
 }
 /**
  * Display title for a session row, including draft and untitled fallbacks.
@@ -133,7 +171,8 @@ function sessionStatus(item: Session) {
  * @param item - Session to title. / 待生成标题的会话。
  * @returns Session title or a localized fallback. / 会话标题或本地化回退文案。
  */
-function sessionTitle(item: Session) {
+function sessionTitle(item: WorkspaceSession) {
+  if (item.mode === 'tother') return item.title || t('Untitled session', '未命名会话')
   return item.title || (item.draft === false || item.archived
     ? t('Untitled session', '未命名会话') : t('New session', '新建会话'))
 }
@@ -172,6 +211,10 @@ function navigate(target: Page) {
 /** Sync the page state from the current URL hash. / 根据当前 URL hash 同步页面状态。 */
 function updateRoute() {
   if (location.hash === '#sessions') location.replace('#workspace')
+  if (location.hash === '#tother') {
+    totherMode.value = true
+    location.replace('#workspace')
+  }
   page.value = currentPage()
 }
 /** Retry the startup provider configuration after a failed attempt. / 启动配置失败后重试读取服务商配置。 */
@@ -245,7 +288,54 @@ function openGraph(id: string) {
  * @param id - Session id to open. / 要打开的会话 id。
  */
 function openSession(id: string) {
-  if (selectSession(id)) navigate('chat')
+  if (!selectSession(id)) return
+  totherMode.value = false
+  navigate('chat')
+}
+
+function openWorkspaceSession(item: WorkspaceSession) {
+  if (item.mode !== 'tother') {
+    openSession(item.id)
+    return
+  }
+  totherSelections.value[item.workspaceId] = item.id
+  totherMode.value = true
+  selectWorkspace(item.workspaceId)
+  navigate('chat')
+}
+
+function enterTother() {
+  totherMode.value = true
+  expandedWorkspaces.value.add(activeWorkspace.value)
+  if (page.value === 'memory-detail') navigate(memoryOrigin.value)
+  void refreshTotherSessions()
+}
+
+function switchFromTother(mode: ChatMode) {
+  totherMode.value = false
+  const current = sessions.value.find(item => item.id === activeSession.value)
+  if (!current || sessionWorkspace(current) !== activeWorkspace.value || (current.mode ?? 'chat') !== mode) {
+    newChat(mode, activeWorkspace.value)
+  }
+  navigate('chat')
+}
+
+async function refreshTotherSessions() {
+  const version = ++totherIndexVersion
+  try {
+    const result = await totherRequest<TotherSession[]>('/sessions')
+    if (version === totherIndexVersion) totherSessions.value = result
+  } catch { /* Tother reports its own connection failures when opened. / Tother 打开时会单独报告连接错误。 */ }
+}
+
+function updateTotherSession(item: TotherSession) {
+  if (!workspaces.value.some(workspace => workspace.id === item.workspace_id)) return
+  const index = totherSessions.value.findIndex(session => session.id === item.id)
+  const previous = totherSessions.value[index]
+  if (previous && previous.title === item.title && previous.status === item.status) return
+  totherIndexVersion++
+  if (index < 0) totherSessions.value.unshift(item)
+  else totherSessions.value[index] = item
 }
 /**
  * Start a new session in a workspace and route to it.
@@ -255,7 +345,11 @@ function openSession(id: string) {
  */
 function startChat(workspaceId = activeWorkspace.value) {
   if (!workspaces.value.some(item => item.id === workspaceId)) return
-  newChat('chat', workspaceId)
+  if (totherMode.value) {
+    totherSelections.value[workspaceId] = ''
+    totherDraft.value++
+    selectWorkspace(workspaceId)
+  } else newChat('chat', workspaceId)
   expandedWorkspaces.value.add(activeWorkspace.value)
   navigate('chat')
 }
@@ -268,7 +362,7 @@ function startChat(workspaceId = activeWorkspace.value) {
  */
 function openWorkspace(id: string) {
   expandedWorkspaces.value.add(id)
-  if (sessions.value.some(item => sessionWorkspace(item) === id)) return false
+  if (totherMode.value || sessions.value.some(item => sessionWorkspace(item) === id)) return false
   newChat('chat', id)
   return true
 }
@@ -279,6 +373,11 @@ function openWorkspace(id: string) {
  * @param id - Workspace id to toggle. / 要切换的工作区 id。
  */
 function toggleWorkspace(id: string) {
+  if (inTother.value && id !== activeWorkspace.value) {
+    selectWorkspace(id)
+    openWorkspace(id)
+    return
+  }
   if (expandedWorkspaces.value.delete(id)) return
   if (openWorkspace(id)) navigate('chat')
 }
@@ -330,6 +429,9 @@ async function saveWorkspace() {
     if (deleting) {
       await removeWorkspace(target.id)
       expandedWorkspaces.value.delete(target.id)
+      totherIndexVersion++
+      totherSessions.value = totherSessions.value.filter(item => item.workspace_id !== target.id)
+      delete totherSelections.value[target.id]
     } else if (target?.kind === 'workspace') await renameWorkspace(target.id, name)
     else if (target?.kind === 'session') {
       await updateSessionMetadata(target.item, { title: name })
@@ -523,6 +625,7 @@ onMounted(() => {
   void initializeConfiguration()
   void loadAccount().catch(() => {})
   void loadWorkspaces()
+  void refreshTotherSessions()
   window.addEventListener('hashchange', updateRoute)
   window.addEventListener('keydown', onGlobalKey)
   document.addEventListener('pointerdown', closeOutside)
@@ -573,17 +676,17 @@ onUnmounted(() => {
               <div class="sidebar-branches">
                   <ul class="sidebar-branch">
                     <li v-if="!workspace.items.length" class="sidebar-empty">{{ t('No sessions yet', '暂无会话') }}</li>
-                    <li v-for="item in workspace.items" :key="item.id" class="sidebar-session-row">
-                      <button type="button" class="sidebar-session" :aria-current="conversationPage && activeSession === item.id ? 'true' : undefined"
-                        :title="sessionTitle(item) + ' · ' + sessionStatus(item)" @click="openSession(item.id)">
+                    <li v-for="item in workspace.items" :key="(item.mode === 'tother' ? 'tother-' : '') + item.id" class="sidebar-session-row">
+                      <button type="button" class="sidebar-session" :aria-current="currentSession(item) ? 'true' : undefined"
+                        :title="sessionTitle(item) + ' · ' + (item.mode === 'tother' ? 'Tother · ' : '') + sessionStatus(item)" @click="openWorkspaceSession(item)">
                         <Pin v-if="item.pinnedAt" class="sidebar-pin" :aria-label="t('Pinned', '已置顶')" />
-                        <span v-else class="session-dot" :class="{ 'session-dot-running': runningSessions.has(item.id), 'session-dot-pending': item.pendingReview && !runningSessions.has(item.id) }" aria-hidden="true"></span>
+                        <span v-else class="session-dot" :class="{ 'session-dot-running': sessionRunning(item), 'session-dot-pending': sessionPending(item) && !sessionRunning(item) }" aria-hidden="true"></span>
                         <span class="sidebar-session-title">{{ sessionTitle(item) }}</span>
-                        <span class="sr-only"> · {{ sessionStatus(item) }}</span>
+                        <span class="sr-only"> · {{ item.mode === 'tother' ? 'Tother · ' : '' }}{{ sessionStatus(item) }}</span>
                       </button>
                       <time class="sidebar-session-age" :datetime="item.createdAt ? new Date(item.createdAt).toISOString() : undefined"
                         :title="item.createdAt ? new Date(item.createdAt).toLocaleString() : t('Creation time unavailable', '无创建时间记录')">{{ sessionAge(item.createdAt) }}</time>
-                      <div class="sidebar-row-actions" :class="{ 'actions-open': rowMenu?.target.kind === 'session' && rowMenu.target.item.id === item.id }">
+                      <div v-if="item.mode !== 'tother'" class="sidebar-row-actions" :class="{ 'actions-open': rowMenu?.target.kind === 'session' && rowMenu.target.item.id === item.id }">
                         <button type="button" :aria-label="t('Session actions', '会话操作')" :aria-expanded="rowMenu?.target.kind === 'session' && rowMenu.target.item.id === item.id" @click="showRowMenu($event, { kind: 'session', item })"><Ellipsis /></button>
                         <button type="button" :disabled="archiving.has(item.id) || runningSessions.has(item.id) || Boolean(item.pendingReview)" :aria-label="t('Archive session', '归档会话')" @click="toggleArchive(item)"><Archive /></button>
                         <button type="button" :aria-label="item.pinnedAt ? t('Unpin session', '取消置顶') : t('Pin session', '置顶会话')" @click="togglePin(item)"><component :is="item.pinnedAt ? PinOff : Pin" /></button>
@@ -638,9 +741,12 @@ onUnmounted(() => {
               <SessionHistory archived />
             </main>
           </SettingsLayout>
-          <ChatPage v-if="conversationPage" :key="conversationGeneration" :memory-id="page === 'memory-detail' ? selectedMemory : undefined"
+          <TotherPage v-if="inTother" :key="activeWorkspace + ':' + totherDraft" :workspace-id="activeWorkspace" :session-id="totherSelection"
+            @select-session="(workspaceId, id) => totherSelections[workspaceId] = id" @session-updated="updateTotherSession"
+            @switch-mode="switchFromTother" />
+          <ChatPage v-else-if="conversationPage" :key="conversationGeneration" :memory-id="page === 'memory-detail' ? selectedMemory : undefined"
             @memory="openMemory" @evidence="openEvidence" @close-context="navigate(memoryOrigin)"
-            @graph="openGraph" @memory-review="navigate('memories')" />
+            @graph="openGraph" @memory-review="navigate('memories')" @tother="enterTother" />
 
           <ServerCollection v-if="page === 'plugins' || page === 'library'" :key="page" :kind="page" />
           <MemoryPage v-else-if="page === 'memories'" @memory="openMemory" @evidence="openEvidence" />
@@ -675,8 +781,8 @@ onUnmounted(() => {
       <form class="workspace-form" @submit.prevent="saveWorkspace">
         <h2 id="new-workspace-title">{{ nameTitle }}</h2>
         <p v-if="deletingWorkspace && editTarget?.kind === 'workspace'">
-          {{ t(`Permanently delete “${workspaceName(editTarget.id)}” and its ${affectedSessions.length} sessions, including archived sessions and drafts?`,
-            `永久删除「${workspaceName(editTarget.id)}」及其中的 ${affectedSessions.length} 个会话（包含归档会话和草稿）？`) }}
+          {{ t(`Permanently delete “${workspaceName(editTarget.id)}” and its ${affectedSessionCount} sessions, including archived sessions and drafts?`,
+            `永久删除「${workspaceName(editTarget.id)}」及其中的 ${affectedSessionCount} 个会话（包含归档会话和草稿）？`) }}
           {{ t('Files in the working directory are preserved.', '工作目录中的文件会保留。') }}
         </p>
         <template v-else>

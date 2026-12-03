@@ -66,6 +66,7 @@ export interface ModelItem {
   display_name?: string | null
   reasoning_levels: string[]
   default_effort: string | null
+  image_input?: boolean | null
 }
 
 /** Token and timing metrics reported for a run. / 单次运行的 token 与耗时指标。 */
@@ -83,6 +84,8 @@ export interface RunMetrics {
   usage_reported?: boolean
 }
 
+export type ImageInputWarning = 'unsupported' | 'unverified' | 'too_large'
+
 /** Metadata-only diagnostics: context evidence is not a claim of model adoption. / 仅含元数据的上下文证据诊断。 */
 export interface MemoryTrace {
   schema_version: number
@@ -92,6 +95,7 @@ export interface MemoryTrace {
   context_token_estimate: number
   facts: { id: string; included: boolean; reason: string; score?: number | null; strength?: number | null; concept_ids: string[]; relation_path?: { source?: string | null; predicate?: string | null; target?: string | null } }[]
   warnings: string[]
+  image_input_warning?: ImageInputWarning
 }
 
 /** Tool approval request streamed when work mode pauses. / 工作模式暂停时下发的工具审批请求。 */
@@ -207,6 +211,7 @@ export interface UploadedAttachment {
   id: string
   filename: string
   byte_size: number
+  media_type?: string | null
 }
 
 /**

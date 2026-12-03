@@ -154,6 +154,19 @@ def test_upload_rejects_an_unknown_thread_before_parsing(tmp_path):
         assert response.status_code == 404 and response.json()["code"] == "NOT_FOUND"
 
 
+def test_invalid_images_and_image_upload_limit(tmp_path):
+    model = RecordingModel(responses=[AIMessage(content="OK")])
+    with TestClient(chat_app(tmp_path, model)) as client:
+        thread = client.post(BASE + "/threads", json={"mode": "chat"}).json()["thread_id"]
+        upload = BASE + f"/threads/{thread}/attachments?filename=picture.png"
+        corrupt = client.post(upload, content=b"not an image")
+        assert corrupt.status_code == 422
+        assert corrupt.json()["code"] == "ATTACHMENT_UNREADABLE"
+        oversized = client.post(upload, content=b"0" * (5 * 1024 * 1024 + 1))
+        assert oversized.status_code == 413
+        assert oversized.json()["code"] == "ATTACHMENT_TOO_LARGE"
+
+
 def test_corrupt_pdf_uses_the_documented_422_contract(tmp_path):
     model = RecordingModel(responses=[AIMessage(content="unused")])
     app = chat_app(tmp_path, model)

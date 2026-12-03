@@ -137,6 +137,38 @@ DOCX, JSON, CSV and similar documents are validated (8 files, 32 MiB each) and k
 pending attachments; PDF text is extracted locally before sending. Large files are
 received first, then the model gets a bounded preview and can page through the rest.
 
+In the development build, the chat composer accepts still PNG, JPEG, WebP, and GIF
+images from the plus menu, by dropping a file, or by pasting from the clipboard.
+Image uploads allow up to 5 MiB per file and model input allows up to 20 MiB of
+images per turn. The selected model's image capability determines whether it receives
+the images. If the capability is unavailable or the total exceeds the limit, chat
+continues with text and shows a notice.
+
+### Tother collaboration
+
+In the development build, choose a workspace and switch the conversation mode to
+**Tother**. Open **Participants → Manage agents → Discover local agents** to find
+OpenCode, DeepSeek Harness, or Codex. Discovery uses the command paths available to
+the app process. If a command is missing, check it in the environment used to launch
+Slothy and restart the app after updating `PATH`. An available Codex installation
+may need your approval to install its ACP adapter. Claude Code and Gemini CLI can
+appear as detected entries that require an adapter.
+
+To connect your own ACP adapter, enter the absolute path to its executable or
+Node script and list each argument on its own line. **Test and add** registers it
+after an ACP handshake. You can also enter an A2A Agent Card URL manually.
+
+Choose participants, describe the task, and select **Auto collaboration** for a
+full plan or **Dispatch by objective** for a shorter approval step. Approve the
+draft to start work. Drag start, task, and end cards to arrange the canvas, and
+select a card to see its status and result. If a run was interrupted, reopen it in
+the same workspace and select **Resume run** when available. Completed results stay
+in the run while eligible tasks resume.
+
+You can approve up to 12 UTF-8 reference files using paths relative to the workspace.
+Tother stages copies of the approved files. To write a proposed file change into
+the workspace, preview it and explicitly apply it from the task details.
+
 ## 5. Data locations
 
 | Mode | Data directory |
@@ -150,6 +182,10 @@ copying its data directory so SQLite files and their journals stay together. If 
 opens the recovery dialog, **继续使用原目录 (Keep existing data)** upgrades an
 eligible store after verifying a backup. **备份后重新开始 (Back up and start fresh)**
 creates a new store after verifying the backup. See the [0.1.6 release notes](releases/0.1.6.md#english).
+
+The development build stores Tother sessions and runs in `checkpoints.tother.sqlite`.
+Tother also uses `checkpoints.tother.adapters/` for local adapter files and
+`checkpoints.tother.staging/` for file review.
 
 ## 6. Build a Windows installer
 

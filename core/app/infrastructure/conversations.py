@@ -14,6 +14,15 @@ from app.agent.metrics import RunMetrics
 from app.config import CheckpointSettings
 from app.conversations import ConversationTurn
 from app.infrastructure.storage_version import STORAGE_VERSION
+from app.tools.image_attachment import image_media_type
+
+
+def _attachment_metadata(file_id, filename, size, stored_type) -> dict:
+    """Return metadata without decoding SQLite's text or blob value. / 仅读取附件元数据。"""
+    result = {"id": file_id, "filename": filename, "byte_size": size}
+    if stored_type == "blob":
+        result["media_type"] = image_media_type(filename)
+    return result
 
 
 class CleanupPending(RuntimeError):
@@ -1909,7 +1918,7 @@ class SQLiteConversationStore:
     async def save_attachment(
         self, user, thread, file_id, filename, size, content, file_request_id=None
     ):
-        """Store extracted attachment text under a per-thread quota.
+        """Store extracted text or validated image bytes under a per-thread quota.
 
         The conditional insert enforces the 128 MiB thread quota atomically; a repeated client
         file request id returns the existing row instead of storing a duplicate.
@@ -1922,7 +1931,7 @@ class SQLiteConversationStore:
             file_id: Generated attachment id. / 生成的附件 ID。
             filename: Original display filename. / 原始显示文件名。
             size: Original byte size. / 原始字节大小。
-            content: Extracted UTF-8 text. / 提取出的 UTF-8 文本。
+            content: Extracted text or original image bytes. / 提取的文本或原始图片字节。
             file_request_id: Optional stable client identity for retry reconciliation.
                 / 可选的稳定客户端标识，用于重试对账。
 
@@ -1972,14 +1981,12 @@ class SQLiteConversationStore:
             附件元数据；从未存储时为 None。
         """
         async with self._connection.execute(
-            """SELECT id, filename, byte_size FROM conversation_files
+            """SELECT id, filename, byte_size, typeof(content) FROM conversation_files
                WHERE user_id=? AND thread_id=? AND file_request_id=?""",
             (user, thread, file_request_id),
         ) as cursor:
             row = await cursor.fetchone()
-        return (
-            dict(zip(("id", "filename", "byte_size"), row, strict=True)) if row else None
-        )
+        return _attachment_metadata(*row) if row else None
 
     async def attachment_usage(self, user: str, thread: str) -> int:
         """Sum the stored attachment bytes of one thread. / 统计会话已存储附件的字节数。
@@ -2017,14 +2024,11 @@ class SQLiteConversationStore:
             return []
         placeholders = ",".join("?" for _ in ids)
         async with self._connection.execute(
-            f"""SELECT id, filename, byte_size FROM conversation_files
+            f"""SELECT id, filename, byte_size, typeof(content) FROM conversation_files
                 WHERE user_id=? AND thread_id=? AND id IN ({placeholders})""",
             (user, thread, *ids),
         ) as cursor:
-            records = {
-                row[0]: dict(zip(("id", "filename", "byte_size"), row, strict=True))
-                async for row in cursor
-            }
+            records = {row[0]: _attachment_metadata(*row) async for row in cursor}
         return [
             records.get(file_id)
             or {"id": file_id, "filename": "", "byte_size": 0, "missing": True}
@@ -2046,13 +2050,13 @@ class SQLiteConversationStore:
             Attachment metadata ordered newest first. / 按从新到旧排列的附件元数据。
         """
         async with self._connection.execute(
-            """SELECT id, thread_id, filename, byte_size FROM conversation_files
+            """SELECT id, filename, byte_size, typeof(content), thread_id FROM conversation_files
                WHERE user_id=? AND (? IS NULL OR thread_id=?)
                ORDER BY rowid DESC LIMIT ? OFFSET ?""",
             (user, thread_id, thread_id, limit, offset),
         ) as cursor:
             return [
-                dict(zip(("id", "thread_id", "filename", "byte_size"), row, strict=True))
+                {**_attachment_metadata(*row[:4]), "thread_id": row[4]}
                 async for row in cursor
             ]
 
@@ -2083,16 +2087,19 @@ class SQLiteConversationStore:
             / 文件名、字节数、本页文本、总字符数与下一页偏移。
         """
         async with self._connection.execute(
-            """SELECT filename, byte_size, length(content), substr(content, ?, ?)
+            """SELECT filename, byte_size, typeof(content),
+                      CASE WHEN typeof(content)='text' THEN length(content) ELSE 0 END,
+                      CASE WHEN typeof(content)='text' THEN substr(content, ?, ?) ELSE '' END
                FROM conversation_files WHERE user_id=? AND thread_id=? AND id=?""",
             (offset + 1, limit, user, thread, file_id),
         ) as cursor:
             row = await cursor.fetchone()
         if row is None:
             raise LookupError("Attachment is unavailable in this conversation.")
-        filename, byte_size, total, text = row
+        filename, byte_size, stored_type, total, text = row
         end = offset + len(text)
         return {
+            **({"media_type": image_media_type(filename)} if stored_type == "blob" else {}),
             "filename": filename,
             "byte_size": byte_size,
             "text": text,
@@ -2121,18 +2128,18 @@ class SQLiteConversationStore:
             return []
         placeholders = ",".join("?" for _ in ids)
         async with self._connection.execute(
-            f"""SELECT id, filename, byte_size, length(content), substr(content, 1, ?)
+            f"""SELECT id, filename, byte_size, typeof(content),
+                       CASE WHEN typeof(content)='text' THEN length(content) ELSE 0 END,
+                       CASE WHEN typeof(content)='text' THEN substr(content, 1, ?) ELSE '' END
                 FROM conversation_files
                 WHERE user_id=? AND thread_id=? AND id IN ({placeholders})""",
             (limit, user, thread, *ids),
         ) as cursor:
             records = {
                 row[0]: {
-                    "id": row[0],
-                    "filename": row[1],
-                    "byte_size": row[2],
-                    "total_chars": row[3],
-                    "content": row[4],
+                    **_attachment_metadata(*row[:4]),
+                    "total_chars": row[4],
+                    "content": row[5],
                 }
                 async for row in cursor
             }
@@ -2141,7 +2148,7 @@ class SQLiteConversationStore:
         return [records[file_id] for file_id in ids]
 
     async def read_attachments(self, user: str, thread: str, ids: list[str]) -> list[dict]:
-        """Read attachment text by id for one thread.
+        """Read complete text or image bytes by id for one thread.
 
         Args:
             user: Owning user id. / 所属用户 ID。

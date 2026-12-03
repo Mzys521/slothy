@@ -1,0 +1,352 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1440" height="3688" viewBox="0 0 1440 3688" lang="zh-CN" xml:lang="zh-CN" role="img" aria-labelledby="document-title document-description">
+  <title id="document-title">Slothy Tother 协作会话规划</title>
+  <desc id="document-description">中文规划图。用户在 Tother 协作会话向 Slothy 发布任务，查看每次拆分、A2A 派发、Agent 回传和最终交付。全部选入的 Agent 在同一会话可见，每个 Agent 只接收获准的任务资料。图中包含时间线线框、任务依赖、事件与协议架构、权限与恢复、首版验收和架构取舍。</desc>
+  <defs>
+    <style><![CDATA[
+      text { font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans CJK SC", "WenQuanYi Micro Hei", sans-serif; fill: #182a20; }
+      .mono { font-family: Consolas, "SFMono-Regular", "Liberation Mono", monospace; }
+      .hero { font-size: 72px; font-weight: 700; }
+      .section { font-size: 38px; font-weight: 700; }
+      .lead { font-size: 23px; }
+      .card-title { font-size: 25px; font-weight: 700; }
+      .label { font-size: 19px; font-weight: 700; }
+      .body { font-size: 19px; }
+      .small { font-size: 16px; }
+      .micro { font-size: 14px; }
+      .muted { fill: #465e50; }
+      .green { fill: #25633d; }
+      .pale { fill: #d3e6d7; }
+      .white { fill: #f8fff9; }
+      .lime { fill: #b6ed88; }
+      .amber { fill: #6b4a17; }
+      .paper { fill: #fff; stroke: #d2dfd4; }
+      .wash { fill: #edf5eb; stroke: #ccdece; }
+      .highlight { fill: #e0f1db; stroke: #b8d7b7; }
+      .line { fill: none; stroke: #d9e4da; }
+      .arrow { fill: none; stroke: #497657; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; marker-end: url(#arrowhead); }
+      .route { fill: none; stroke: #497657; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+      .link text { fill: #25633d; text-decoration: underline; }
+    ]]></style>
+    <marker id="arrowhead" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto" viewBox="0 0 7 7">
+      <path d="M0.5 0.8 L6 3.5 L0.5 6.2" fill="none" stroke="#497657" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+
+  <rect width="1440" height="3688" fill="#f5f8f2"/>
+  <g aria-label="产品目标与设计基线">
+    <rect width="1440" height="296" fill="#142820"/>
+    <rect x="72" y="57" width="24" height="4" rx="2" fill="#b6ed88"/>
+    <text class="small pale" x="108" y="66" letter-spacing="2">SLOTHY / 多 Agent 协作</text>
+    <text class="hero white" x="69" y="157">Tother 协作会话</text>
+    <text class="lead pale" x="74" y="213">所有选入的 Agent 同处一个可视化会话，派发与回传沿时间线展示。</text>
+    <text class="lead pale" x="74" y="249">用户向 Slothy 发布任务，由 Slothy 拆分、派发、验收并交付结果。</text>
+
+    <rect x="1030" y="53" width="338" height="199" rx="16" fill="#203b2d" stroke="#4c6c54"/>
+    <text class="small lime" x="1058" y="91">规划提案</text>
+    <line x1="1058" x2="1340" y1="109" y2="109" stroke="#4c6c54"/>
+    <text class="small pale" x="1058" y="140">产品基线</text>
+    <text class="body mono white" x="1215" y="140">v0.1.6</text>
+    <text class="small pale" x="1058" y="174">迭代分支</text>
+    <text class="body mono white" x="1215" y="174">codex/a2a</text>
+    <text class="small pale" x="1058" y="208">更新日期</text>
+    <text class="body mono white" x="1215" y="208">2026-11-30</text>
+  </g>
+
+  <g aria-labelledby="page-heading">
+    <text id="page-heading" class="section" x="72" y="371">在同一个会话里看完整协作</text>
+    <text class="lead muted" x="72" y="413">从侧边栏进入 Tother。输入框向 Slothy 发布任务，时间线串起真实收发、任务状态和最终文件。</text>
+
+    <rect class="paper" x="72" y="450" width="1296" height="597" rx="17"/>
+    <path d="M73 501 V467 Q73 451 89 451 H1351 Q1367 451 1367 467 V501 Z" fill="#edf5eb"/>
+    <line class="line" x1="72" x2="1368" y1="502" y2="502"/>
+    <text class="label" x="97" y="484">Tother</text>
+    <text class="small muted" x="179" y="484">连接器接入指南 · 界面示意</text>
+    <rect class="paper" x="1205" y="461" width="137" height="30" rx="7"/>
+    <text class="small green" x="1273.5" y="482" text-anchor="middle">管理 Agent</text>
+
+    <path d="M1010 503 H1367 V1030 Q1367 1046 1351 1046 H1010 Z" fill="#f7f9f5"/>
+    <line class="line" x1="1009" x2="1009" y1="502" y2="1046"/>
+    <text class="label" x="98" y="536">协作时间线</text>
+    <text class="small muted" x="978" y="536" text-anchor="end">当前任务 · 全部交流</text>
+    <line x1="116" x2="116" y1="563" y2="878" stroke="#ccdece" stroke-width="2"/>
+
+    <circle cx="116" cy="564" r="6" fill="#497657"/>
+    <text class="small green" x="143" y="570" font-weight="700">你 → Slothy</text>
+    <text class="body" x="143" y="594">整理连接器接入指南。</text>
+
+    <circle cx="116" cy="635" r="6" fill="#497657"/>
+    <rect class="wash" x="142" y="608" width="836" height="65" rx="9"/>
+    <text class="label" x="158" y="635">Slothy · 拆分计划</text>
+    <text class="small green" x="956" y="635" text-anchor="end">已由你确认 · 展开计划</text>
+    <text class="small muted" x="158" y="658">核对现有配置与接入约束可并行。可在派发前调整承接方和发送材料。</text>
+
+    <circle cx="116" cy="711" r="6" fill="#fff" stroke="#497657" stroke-width="2"/>
+    <rect class="paper" x="142" y="687" width="836" height="61" rx="9"/>
+    <text class="small green" x="158" y="711" font-weight="700">Slothy → Codex、dsh</text>
+    <text class="small muted" x="158" y="734">已向 Codex 发送配置快照，向 dsh 发送公开资料。可分别查看发送记录。</text>
+
+    <circle cx="116" cy="773" r="6" fill="#fff" stroke="#497657" stroke-width="2"/>
+    <text class="small green" x="143" y="779" font-weight="700">Codex → Slothy</text>
+    <text class="small" x="340" y="779">已核对现有配置项，附上具体文件位置。</text>
+    <text class="small green" x="956" y="779" text-anchor="end">已验收 · 查看产物</text>
+    <line class="line" x1="142" x2="978" y1="794" y2="794"/>
+    <circle cx="116" cy="814" r="6" fill="#fff" stroke="#497657" stroke-width="2"/>
+    <text class="small green" x="143" y="820" font-weight="700">dsh → Slothy</text>
+    <text class="small" x="340" y="820">已核对协议版本与鉴权要求，附上规范出处。</text>
+    <text class="small green" x="956" y="820" text-anchor="end">已验收 · 查看产物</text>
+
+    <circle cx="116" cy="870" r="6" fill="#25633d"/>
+    <rect class="highlight" x="142" y="842" width="836" height="110" rx="9"/>
+    <text class="label green" x="158" y="872">Slothy → 你</text>
+    <text class="small muted" x="158" y="898">两项产物均已验收，指南已合并结论、来源与待确认事项。</text>
+    <rect class="paper" x="158" y="909" width="251" height="30" rx="6"/>
+    <path d="M171 916 H179 L183 920 V932 H171 Z M179 916 V920 H183" fill="none" stroke="#497657" stroke-linejoin="round"/>
+    <text class="small green" x="193" y="930">连接器接入指南.md</text>
+    <text class="micro green" x="396" y="930" text-anchor="end">打开 ↗</text>
+
+    <rect class="paper" x="98" y="976" width="880" height="48" rx="9"/>
+    <text class="small muted" x="113" y="1006">向 Slothy 发布下一项任务…</text>
+    <rect x="847" y="982" width="121" height="36" rx="7" fill="#25633d"/>
+    <text class="small white" x="907.5" y="1005" text-anchor="middle" font-weight="700">发布任务</text>
+
+    <text class="label" x="1035" y="536">会话参与者</text>
+    <text class="small muted" x="1035" y="562">选入的 Agent 都可在此查看状态。</text>
+    <text class="body" x="1035" y="609" font-weight="700">Slothy</text>
+    <text class="small green" x="1343" y="609" text-anchor="end">编排与交付</text>
+    <line class="line" x1="1035" x2="1343" y1="623" y2="623"/>
+    <text class="body" x="1035" y="650" font-weight="700">Codex</text>
+    <text class="small green" x="1343" y="650" text-anchor="end">已交回任务 A</text>
+    <line class="line" x1="1035" x2="1343" y1="664" y2="664"/>
+    <text class="body" x="1035" y="691" font-weight="700">dsh</text>
+    <text class="small green" x="1343" y="691" text-anchor="end">已交回任务 B · 接通示意</text>
+    <line class="line" x1="1035" x2="1343" y1="705" y2="705"/>
+    <text class="small" x="1035" y="732">其他已选 Agent</text>
+    <text class="small muted" x="1343" y="732" text-anchor="end">待命</text>
+    <line class="line" x1="1035" x2="1343" y1="761" y2="761"/>
+
+    <text class="label" x="1035" y="795">查看交流</text>
+    <text class="small muted" x="1035" y="822">卡片展开后显示收发方、关联任务、</text>
+    <text class="small muted" x="1035" y="846">实际消息和获准材料的引用。</text>
+    <text class="label" x="1035" y="891">处理待办</text>
+    <text class="small muted" x="1035" y="918">在原会话里回复补充请求、查看失败</text>
+    <text class="small muted" x="1035" y="942">原因，或打开 Slothy 交付的文件。</text>
+
+    <rect class="wash" x="72" y="1071" width="1296" height="106" rx="13"/>
+    <line x1="492" x2="492" y1="1090" y2="1158" stroke="#ccdece"/>
+    <line x1="928" x2="928" y1="1090" y2="1158" stroke="#ccdece"/>
+    <text class="label green" x="95" y="1103">配置并测试</text>
+    <text class="small muted" x="95" y="1131">添加 Agent Card 地址或选择受管适配器。</text>
+    <text class="small muted" x="95" y="1154">默认停用，绑定凭据并通过试跑后可启用。</text>
+    <text class="label green" x="517" y="1103">选择参与者</text>
+    <text class="small muted" x="517" y="1131">从当前工作区选择已启用的 Agent。</text>
+    <text class="small muted" x="517" y="1154">每个子任务可改选能力匹配的参与者。</text>
+    <text class="label green" x="953" y="1103">逐接收方审阅</text>
+    <text class="small muted" x="953" y="1131">查看各 Agent 将收到的文本、文件和权限。</text>
+    <text class="small muted" x="953" y="1154">接收方或材料范围变动时重新确认。</text>
+  </g>
+
+  <g aria-labelledby="flow-heading" transform="translate(0 272)">
+    <text id="flow-heading" class="section" x="72" y="982">从发布任务到最终交付</text>
+    <text class="lead muted" x="72" y="1024">每次发布创建一次独立运行。子任务的输入、验收条件和依赖固定到用户确认的计划版本。</text>
+
+    <rect class="paper" x="72" y="1052" width="300" height="129" rx="13"/>
+    <text class="label" x="94" y="1091">用户发布任务</text>
+    <text class="small muted" x="94" y="1123">把目标和交付要求发给 Slothy，</text>
+    <text class="small muted" x="94" y="1148">并选择必要的工作区资料。</text>
+    <path class="arrow" d="M378 1117 H398"/>
+    <rect class="paper" x="404" y="1052" width="300" height="129" rx="13"/>
+    <text class="label" x="426" y="1091">Slothy 拆分计划</text>
+    <text class="small muted" x="426" y="1123">建议承接方，划分并行和后继任务。</text>
+    <text class="small muted" x="426" y="1148">检查依赖是否缺失或形成循环。</text>
+    <path class="arrow" d="M710 1117 H730"/>
+    <rect class="highlight" x="736" y="1052" width="300" height="129" rx="13"/>
+    <text class="label green" x="758" y="1091">用户确认计划</text>
+    <text class="small muted" x="758" y="1123">在会话中核对计划、承接方与输入。</text>
+    <text class="small muted" x="758" y="1148">Slothy 按依赖和并发上限发出任务。</text>
+    <path class="arrow" d="M1042 1117 H1062"/>
+    <rect class="paper" x="1068" y="1052" width="300" height="129" rx="13"/>
+    <text class="label" x="1090" y="1091">Slothy 汇总交付</text>
+    <text class="small muted" x="1090" y="1123">Agent 将结果回传给 Slothy 验收。</text>
+    <text class="small muted" x="1090" y="1148">Slothy 把结论和产物交给用户。</text>
+
+    <rect class="paper" x="72" y="1207" width="1296" height="260" rx="16"/>
+    <text class="label" x="95" y="1250">任务依赖示例</text>
+    <text class="small muted" x="95" y="1284">两项可并行。</text>
+    <text class="small muted" x="95" y="1310">通过验收的产物</text>
+    <text class="small muted" x="95" y="1336">才可用于汇总。</text>
+    <line class="line" x1="300" x2="300" y1="1235" y2="1440"/>
+
+    <rect class="wash" x="324" y="1294" width="166" height="86" rx="10"/>
+    <text class="label green" x="407" y="1328" text-anchor="middle">Slothy</text>
+    <text class="small muted" x="407" y="1356" text-anchor="middle">按确认的计划派发</text>
+    <path class="route" d="M490 1337 H517 M517 1282 V1390"/>
+    <path class="arrow" d="M517 1282 H541"/>
+    <path class="arrow" d="M517 1390 H541"/>
+    <rect class="paper" x="550" y="1239" width="300" height="86" rx="10"/>
+    <text class="label" x="568" y="1273">A　梳理现有配置</text>
+    <text class="small muted" x="568" y="1301">Codex · 只读文档快照</text>
+    <rect class="paper" x="550" y="1347" width="300" height="86" rx="10"/>
+    <text class="label" x="568" y="1381">B　核对接入约束</text>
+    <text class="small muted" x="568" y="1409">dsh · 接通后接收公开材料</text>
+    <path class="route" d="M850 1282 H877 V1390 H850"/>
+    <path class="arrow" d="M877 1337 H900"/>
+    <rect class="highlight" x="909" y="1294" width="228" height="86" rx="10"/>
+    <text class="label green" x="928" y="1328">Slothy 验收与汇总</text>
+    <text class="small muted" x="928" y="1356">收取产物与证据来源</text>
+    <path class="arrow" d="M1137 1337 H1164"/>
+    <rect class="wash" x="1173" y="1294" width="169" height="86" rx="10"/>
+    <text class="label green" x="1257.5" y="1328" text-anchor="middle">交付给你</text>
+    <text class="small muted" x="1257.5" y="1356" text-anchor="middle">打开指南文件</text>
+  </g>
+
+  <g aria-labelledby="architecture-heading" transform="translate(0 272)">
+    <text id="architecture-heading" class="section" x="72" y="1541">会话事件与 A2A 接入</text>
+    <text class="lead muted" x="72" y="1583">Vue 通过 FastAPI 读取会话并订阅事件。远端任务由 Slothy 编排服务通过 A2A 网关收发。</text>
+
+    <rect class="paper" x="72" y="1610" width="1296" height="245" rx="16"/>
+    <line class="line" x1="1005" x2="1005" y1="1630" y2="1836" stroke-dasharray="5 5"/>
+    <text class="micro green" x="98" y="1642" font-weight="700" letter-spacing="1">SLOTHY 本机</text>
+    <text class="micro muted" x="1026" y="1642" font-weight="700">A2A 服务端</text>
+    <rect class="wash" x="96" y="1666" width="215" height="85" rx="10"/>
+    <text class="label" x="113" y="1700">Vue 协作会话</text>
+    <text class="small muted" x="113" y="1729">回环 API · SSE 订阅</text>
+    <path class="arrow" d="M311 1708 H347"/>
+    <rect class="wash" x="355" y="1666" width="330" height="85" rx="10"/>
+    <text class="label" x="376" y="1700">Slothy 编排服务</text>
+    <text class="small muted" x="376" y="1729">计划校验、授权、派发、验收与交付</text>
+    <path class="arrow" d="M685 1708 H725"/>
+    <rect class="highlight" x="733" y="1666" width="238" height="85" rx="10"/>
+    <text class="label green" x="754" y="1700">A2A 网关</text>
+    <text class="small muted" x="754" y="1729">认证、协议与事件转换</text>
+    <path class="route" d="M971 1708 H994 M994 1687 V1784"/>
+    <path class="arrow" d="M994 1687 H1017"/>
+    <path class="arrow" d="M994 1784 H1017"/>
+
+    <rect class="paper" x="1025" y="1653" width="317" height="68" rx="10"/>
+    <text class="body" x="1044" y="1682" font-weight="700">原生 A2A Agent</text>
+    <text class="small muted" x="1044" y="1706">按 Agent Card 发现并直连</text>
+    <rect class="paper" x="1025" y="1750" width="317" height="68" rx="10"/>
+    <text class="body" x="1044" y="1779" font-weight="700">Codex 适配器 · 本地受管</text>
+    <text class="small muted" x="1044" y="1803">对外提供 A2A，内部调用官方 SDK</text>
+    <path class="arrow" d="M520 1751 V1778"/>
+    <rect class="paper" x="355" y="1786" width="616" height="43" rx="9"/>
+    <text class="small muted" x="375" y="1813">SQLite 记录会话事件、计划版本、远端任务映射与产物引用。</text>
+
+    <rect class="wash" x="72" y="1873" width="1296" height="118" rx="13"/>
+    <line x1="492" x2="492" y1="1893" y2="1971" stroke="#ccdece"/>
+    <line x1="928" x2="928" y1="1893" y2="1971" stroke="#ccdece"/>
+    <text class="label green" x="95" y="1908">建议基线 · A2A 1.0</text>
+    <text class="small muted" x="95" y="1936">采用 JSON-RPC，远端通过 HTTPS。</text>
+    <text class="small muted" x="95" y="1961">按 Agent Card 核对接口、版本和鉴权。</text>
+    <text class="label green" x="517" y="1908">请求与回执</text>
+    <text class="small muted" x="517" y="1936">通过 SendMessage 请求即时回执。</text>
+    <text class="small muted" x="517" y="1961">校验 Message 直答，或保存 Task 的标识。</text>
+    <text class="label green" x="953" y="1908">进度与取消</text>
+    <text class="small muted" x="953" y="1936">支持流式则订阅，否则用 GetTask 查询。</text>
+    <text class="small muted" x="953" y="1961">取消请求使用 CancelTask，结果以对端为准。</text>
+
+    <rect class="paper" x="72" y="2009" width="1296" height="88" rx="13"/>
+    <line class="line" x1="712" x2="712" y1="2026" y2="2080"/>
+    <text class="label" x="95" y="2043">会话内续看</text>
+    <text class="small muted" x="95" y="2072">事件落盘后推送，按会话事件序号补读，也可按任务筛选。</text>
+    <text class="label" x="736" y="2043">事件来源</text>
+    <text class="small muted" x="736" y="2072">实际消息和产物保留来源。远端只报状态时，界面显示状态卡。</text>
+  </g>
+
+  <g aria-labelledby="recovery-heading" transform="translate(0 378)">
+    <text id="recovery-heading" class="section" x="72" y="2064">运行恢复与授权边界</text>
+    <text class="lead muted" x="72" y="2106">会话按工作区隔离。任务详情保留承接方、状态和来源，出错时能从时间线定位到该子任务。</text>
+
+    <rect class="paper" x="72" y="2134" width="634" height="356" rx="16"/>
+    <text class="card-title" x="97" y="2176">恢复与异常</text>
+    <text class="label" x="97" y="2220">远端等待</text>
+    <text class="body muted" x="223" y="2220">在会话中请求补充，用户确认后续接原任务。</text>
+    <text class="small muted" x="223" y="2246">凭据通过已验证的认证渠道提交。</text>
+    <line class="line" x1="97" x2="681" y1="2261" y2="2261"/>
+    <text class="label" x="97" y="2295">断线与重启</text>
+    <text class="body muted" x="223" y="2295">先登记派发，再保存远端 ID。恢复后按 ID 查询。</text>
+    <text class="small amber" x="223" y="2321">回执丢失时标为送达待核实，等待核对后再决定重试。</text>
+    <line class="line" x1="97" x2="681" y1="2337" y2="2337"/>
+    <text class="label" x="97" y="2371">取消与限额</text>
+    <text class="body muted" x="223" y="2371">暂停新分派；在途任务单独显示取消进度。</text>
+    <text class="small muted" x="223" y="2397">超过并发或时限时，保留计划和已交付结果。</text>
+    <line class="line" x1="97" x2="681" y1="2413" y2="2413"/>
+    <text class="label" x="97" y="2447">部分结果</text>
+    <text class="body muted" x="223" y="2447">保留成功产物，标明失败项和被阻塞的后继任务。</text>
+    <text class="small muted" x="223" y="2473">重试需确认承接方、数据范围和重复执行风险。</text>
+
+    <rect class="paper" x="734" y="2134" width="634" height="356" rx="16"/>
+    <text class="card-title" x="759" y="2176">数据与执行权限</text>
+    <text class="label" x="759" y="2220">按需发送</text>
+    <text class="body muted" x="885" y="2220">各 Agent 只接收分配给自己的任务和获准资料。</text>
+    <text class="small muted" x="885" y="2246">用户确认跨 Agent 转交的资料后，由 Slothy 发送。</text>
+    <line class="line" x1="759" x2="1343" y1="2261" y2="2261"/>
+    <text class="label" x="759" y="2295">凭据与端点</text>
+    <text class="body muted" x="885" y="2295">密钥加密保存并按 Agent 绑定，日志脱敏。</text>
+    <text class="small muted" x="885" y="2321">远端走已验证的 HTTPS，重定向时重新校验域名。</text>
+    <line class="line" x1="759" x2="1343" y1="2337" y2="2337"/>
+    <text class="label" x="759" y="2371">执行范围</text>
+    <text class="body muted" x="885" y="2371">本地适配器只读访问获准文件，限制工具和网络。</text>
+    <text class="small muted" x="885" y="2397">远端执行受对方服务权限约束，确认时展示接收方。</text>
+    <line class="line" x1="759" x2="1343" y1="2413" y2="2413"/>
+    <text class="label" x="759" y="2447">接收产物</text>
+    <text class="body muted" x="885" y="2447">按验收条件核对 Artifact 的内容与来源。</text>
+    <text class="small muted" x="885" y="2473">产物视为数据。写入工作区需要单独确认。</text>
+  </g>
+
+  <g aria-labelledby="delivery-heading" transform="translate(0 378)">
+    <text id="delivery-heading" class="section" x="72" y="2563">首版范围与验收</text>
+    <text class="lead muted" x="72" y="2605">首版覆盖只读协作，交付文本或 Markdown 产物。每个子任务指定一个承接方。</text>
+
+    <rect class="paper" x="72" y="2632" width="416" height="225" rx="14"/>
+    <text class="small green" x="95" y="2666" font-weight="700">第一阶段</text>
+    <text class="card-title" x="95" y="2706">验证两个真实端点</text>
+    <text class="body muted" x="95" y="2742">验证 Codex SDK 只读适配，并选一个</text>
+    <text class="body muted" x="95" y="2770">原生 A2A Agent。两者都需通过能力</text>
+    <text class="body muted" x="95" y="2798">发现、任务回执和真实产物验证。</text>
+    <rect class="paper" x="512" y="2632" width="416" height="225" rx="14"/>
+    <text class="small green" x="535" y="2666" font-weight="700">第二阶段</text>
+    <text class="card-title" x="535" y="2706">在同一会话完成协作</text>
+    <text class="body muted" x="535" y="2742">发布任务，确认后实测双 Agent 并行。</text>
+    <text class="body muted" x="535" y="2770">时间线可核对每次收发与状态。</text>
+    <text class="body muted" x="535" y="2798">两项通过后，由 Slothy 交付产物卡。</text>
+    <rect class="paper" x="952" y="2632" width="416" height="225" rx="14"/>
+    <text class="small green" x="975" y="2666" font-weight="700">第三阶段</text>
+    <text class="card-title" x="975" y="2706">通过中断和权限测试</text>
+    <text class="body muted" x="975" y="2742">重启后续看原会话，补读时交流不重复。</text>
+    <text class="body muted" x="975" y="2770">模拟回执丢失和取消，核对状态准确。</text>
+    <text class="body muted" x="975" y="2798">重复派发为 0，未授权外发为 0。</text>
+    <circle cx="81" cy="2900" r="4" fill="#497657"/>
+    <text class="body muted" x="96" y="2907">dsh 的产品身份、接口地址与鉴权方式待确认。验证原生 A2A 端点后可直连，也可通过已确认的官方接口适配。</text>
+  </g>
+
+  <g aria-labelledby="tradeoffs-heading" transform="translate(0 378)">
+    <text id="tradeoffs-heading" class="section" x="72" y="2971">架构取舍</text>
+    <rect class="paper" x="72" y="3000" width="1296" height="204" rx="14"/>
+    <path d="M73 3067 V3014 Q73 3001 86 3001 H1354 Q1367 3001 1367 3014 V3067 Z" fill="#e4f2de"/>
+    <line class="line" x1="72" x2="1368" y1="3068" y2="3068"/>
+    <line class="line" x1="72" x2="1368" y1="3136" y2="3136"/>
+    <text class="label green" x="96" y="3042">统一会话 · Slothy 编排</text>
+    <text class="body" x="430" y="3042">发布、交流与交付集中在同一处。需要保存任务状态、收发事件和授权。</text>
+    <text class="small green" x="1343" y="3042" text-anchor="end" font-weight="700">推荐</text>
+    <text class="label" x="96" y="3110">扩展现有工作模式</text>
+    <text class="body muted" x="430" y="3110">可以复用对话入口。跨 Agent 依赖与现有审批共用运行周期，排障成本较高。</text>
+    <text class="label" x="96" y="3178">调度器直连各家 SDK</text>
+    <text class="body muted" x="430" y="3178">首家接入较快。每接入一家都要转换状态、授权和重试语义，维护成本随之增加。</text>
+  </g>
+
+  <g aria-label="参考资料" transform="translate(0 378)">
+    <line class="line" x1="72" x2="1368" y1="3240" y2="3240"/>
+    <text class="small muted" x="72" y="3280">参考资料</text>
+    <a class="link" href="https://github.com/Mzys521/slothy/blob/v0.1.6/docs/architecture.zh-CN.md" xlink:href="https://github.com/Mzys521/slothy/blob/v0.1.6/docs/architecture.zh-CN.md" target="_blank">
+      <text class="small" x="174" y="3280">Slothy v0.1.6 架构文档</text>
+    </a>
+    <a class="link" href="https://a2a-protocol.org/v1.0.1/specification/" xlink:href="https://a2a-protocol.org/v1.0.1/specification/" target="_blank">
+      <text class="small" x="409" y="3280">A2A 1.0 官方规范</text>
+    </a>
+    <a class="link" href="https://learn.chatgpt.com/docs/codex-sdk" xlink:href="https://learn.chatgpt.com/docs/codex-sdk" target="_blank">
+      <text class="small" x="607" y="3280">Codex SDK 官方文档</text>
+    </a>
+  </g>
+</svg>

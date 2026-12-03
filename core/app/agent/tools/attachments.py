@@ -71,6 +71,10 @@ def create_attachment_tools(store: SQLiteConversationStore) -> list[BaseTool]:
         try:
             if hasattr(store, "read_attachment_page"):
                 page = await store.read_attachment_page(user, thread, file_id, offset, 8_000)
+                if page.get("media_type"):
+                    raise ToolOperationError(
+                        "IMAGE_ATTACHMENT", "Attach the image to the message for visual input."
+                    )
                 return {
                     "filename": page["filename"],
                     "text": page["text"],

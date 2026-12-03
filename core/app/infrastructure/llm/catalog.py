@@ -4,6 +4,7 @@
 from pydantic import BaseModel, ValidationError
 
 from app.config import LLMSettings
+from app.infrastructure.llm.vision import documented_image_input
 
 VENDOR_MODELS = {
     "deepseek": ("deepseek-flash", "deepseek-v4-pro"),
@@ -23,6 +24,7 @@ class ModelItem(BaseModel):
     context_window: int | None = None
     reasoning_levels: tuple[str, ...] = ()
     default_effort: str | None = None
+    image_input: bool | None = None
 
 
 def configured_models() -> dict[str, tuple[ModelItem, LLMSettings]]:
@@ -67,6 +69,7 @@ def configured_models() -> dict[str, tuple[ModelItem, LLMSettings]]:
                     id=model, provider=vendor, context_window=1_048_576 if known else None,
                     reasoning_levels=EFFORTS[vendor] if known else (),
                     default_effort="none" if known else None,
+                    image_input=documented_image_input(model, str(connection.base_url)),
                 ),
                 connection.model_copy(update={
                     "model": model, "stream_usage": known or connection.stream_usage,

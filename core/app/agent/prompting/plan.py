@@ -212,8 +212,7 @@ def compose(
     Args:
         system: System prompt text. / 系统提示文本。
         settings: Prompt settings controlling layout and version. / 控制布局与版本的提示设置。
-        messages: Conversation messages including the current user turn.
-            / 含当前用户轮次的会话消息。
+        messages: Conversation messages with the current user turn. / 含当前用户轮次的会话消息。
         run_id: Current run identifier used to locate the user turn. / 用于定位用户轮次的运行标识。
         references: Reference messages such as profile or attachments. / 画像或附件等参考消息。
         snapshot: Optional profile snapshot payload. / 可选的画像快照载荷。
@@ -224,8 +223,7 @@ def compose(
         Composed prompt plan with layer boundaries and metadata. / 含分层边界与元数据的提示计划。
 
     Raises:
-        ValueError: If the current user message is missing from messages.
-            / 会话消息中缺少当前用户消息时抛出。
+        ValueError: If messages lack the current user message. / 会话消息中缺少当前用户消息时抛出。
     """
     start = next(
         (

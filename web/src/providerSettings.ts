@@ -8,7 +8,7 @@ import { ref } from 'vue'
 import { workRequest } from './workApi'
 
 /** One model entry inside a provider configuration. / 提供商配置中的单个模型条目。 */
-export interface ProviderModel { id: string; name?: string | null; context_window?: number | null }
+export interface ProviderModel { id: string; name?: string | null; context_window?: number | null; image_input?: boolean | null }
 /** Built-in provider preset offered in the editor. / 编辑器中提供的内置提供商预设。 */
 export interface ProviderTemplate { id: string; name: string; base_url: string; protocol: 'openai' | 'anthropic'; model_ids: string[] }
 /** Provider configuration as exposed publicly; API keys are never returned. / 对外暴露的提供商配置；API 密钥不会返回。 */

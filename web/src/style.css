@@ -394,8 +394,8 @@ code, kbd, pre, samp { font-family: var(--mono); }
 .sidebar-session-row:focus-within .sidebar-row-actions,
 .sidebar-folder:has(> details > summary:is(:hover, :focus-visible)) > .sidebar-row-actions,
 .sidebar-row-actions:is(:hover, :focus-within, .actions-open) { opacity: 1; pointer-events: auto; }
-.sidebar-session-row:is(:hover, :focus-within, :has(.actions-open)) .sidebar-session-age { visibility: hidden; }
-.sidebar-session-row:is(:hover, :focus-within, :has(.actions-open)) .sidebar-session { padding-inline-end: 84px; }
+.sidebar-session-row:has(.sidebar-row-actions):is(:hover, :focus-within, :has(.actions-open)) .sidebar-session-age { visibility: hidden; }
+.sidebar-session-row:has(.sidebar-row-actions):is(:hover, :focus-within, :has(.actions-open)) .sidebar-session { padding-inline-end: 84px; }
 .sidebar-session[aria-current="true"]:hover { color: var(--accent-ink); background: var(--accent-wash); }
 .sidebar-pin { width: 12px; height: 12px; color: var(--accent); fill: currentColor; }
 .sidebar-action-menu { position: fixed; z-index: 20; width: 190px; max-width: calc(100vw - 16px); max-height: min(240px, 60dvh); overflow: auto; padding: 4px; border: 0; border-radius: var(--radius); color: var(--ink); background: var(--surface); }
@@ -562,7 +562,7 @@ code, kbd, pre, samp { font-family: var(--mono); }
 .conversation-empty { display: grid; place-items: center; flex: 1; margin: 0; padding: 16px; color: var(--muted); font-size: var(--type-body); text-align: center; }
 .conversation { display: flex; flex: 1; flex-direction: column; min-height: 0; min-width: 0; container: conversation / inline-size; position: relative; }
 .chat-header { position: relative; display: grid; place-items: center; flex: none; padding: 18px 20px 12px; }
-.chat-modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: clamp(160px, 22cqw, 300px); padding: 2px; background: var(--neutral); border-radius: var(--radius); }
+.chat-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: clamp(208px, 27cqw, 330px); padding: 2px; background: var(--neutral); border-radius: var(--radius); }
 .chat-modes button { border-radius: var(--radius); padding: 9px 5px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 .chat-modes button[aria-pressed="true"] { color: var(--accent-ink); background: var(--accent-wash); }
 .chat-actions { position: absolute; inset-inline-end: 20px; top: 18px; display: flex; align-items: center; gap: 7px; }

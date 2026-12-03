@@ -32,9 +32,40 @@ from app.agent.prompting.plan import (
 from app.agent.prompting.runtime_context import project_runtime_context
 from app.agent.prompting.telemetry import cache_write_tokens
 from app.config import AgentSettings, PromptSettings
+from app.infrastructure.llm.vision import image_block, rejects_image_input
 from app.memory.context import memory_trace
 from app.memory.semantics import identity_intent
+from app.tools.image_attachment import IMAGE_TURN_BYTES
 from app.tools.read_attachment import MAX_CONTEXT_CHARS, attachment_references
+
+_IMAGE_UNAVAILABLE = (
+    "The uploaded image pixels are unavailable to this model. Use the message text and any "
+    "readable documents. Tell the user you cannot interpret the images if asked about them."
+)
+
+
+def _with_image_parts(
+    messages: list[AnyMessage], run_id: str, parts: list[dict], *, unavailable: bool = False
+) -> list[AnyMessage]:
+    """Modify the provider copy of this turn's user message.
+    / 仅修改本轮用户消息的请求副本。
+    """
+    for index, message in enumerate(messages):
+        if not isinstance(message, HumanMessage) or message.id != f"{run_id}:user":
+            continue
+        content = message.content
+        if unavailable:
+            content = (
+                f"{content}\n\n{_IMAGE_UNAVAILABLE}" if isinstance(content, str)
+                else [*content, {"type": "text", "text": _IMAGE_UNAVAILABLE}]
+            )
+        else:
+            text = [{"type": "text", "text": content}] if isinstance(content, str) else content
+            content = [*text, *parts]
+        messages = list(messages)
+        messages[index] = message.model_copy(update={"content": content})
+        return messages
+    raise ValueError("The current user message is unavailable.")
 
 
 def _accepts_keyword(target: Any, name: str) -> bool:
@@ -703,8 +734,25 @@ class AgentNodes:
             refreshed.update(await self.build_personalized_context(state))
             reference_update.update(refreshed)
             state = {**state, **refreshed}
+        budget = self.prompt_budget(state)
+        preview_chars = min(MAX_CONTEXT_CHARS, budget.input_limit * 2)
+        reader = self.services.attachment_reader
+        attachments = []
+        if state.get("attachment_ids"):
+            if reader is None:
+                raise ValueError("Attachment reader is unavailable")
+            if hasattr(reader, "read_attachment_previews"):
+                attachments = await reader.read_attachment_previews(
+                    state["user_id"], state["thread_id"], state["attachment_ids"], preview_chars
+                )
+            else:
+                attachments = await reader.read_attachments(
+                    state["user_id"], state["thread_id"], state["attachment_ids"]
+                )
+        images = [item for item in attachments if item.get("media_type")]
+        documents = [item for item in attachments if not item.get("media_type")]
         decision = state.get("decision") or {}
-        identity_route = identity_intent(state["user_input"])
+        identity_route = not images and identity_intent(state["user_input"])
         if state.get("decision_enforced"):
             identity_route = identity_route and decision.get("route") == "identity"
         if self.services.identity_reader and identity_route:
@@ -824,28 +872,14 @@ class AgentNodes:
             if skills:
                 messages.append(reference("skill_reference", {"skills": skills}))
                 context_sources["skill_reference"] = [digest(item) for item in skills]
-        budget = self.prompt_budget(state)
-        if state.get("attachment_ids"):
-            # The prompt estimator uses four characters per token. Allow half for previews.
-            preview_chars = min(MAX_CONTEXT_CHARS, budget.input_limit * 2)
-            if self.services.attachment_reader is None:
-                raise ValueError("Attachment reader is unavailable")
-            reader = self.services.attachment_reader
-            if hasattr(reader, "read_attachment_previews"):
-                attachments = await reader.read_attachment_previews(
-                    state["user_id"], state["thread_id"], state["attachment_ids"], preview_chars
-                )
-            else:
-                attachments = await reader.read_attachments(
-                    state["user_id"], state["thread_id"], state["attachment_ids"]
-                )
+        if documents:
             messages.append(
                 reference(
                     "attachment_reference",
-                    attachment_references(attachments, max_chars=preview_chars),
+                    attachment_references(documents, max_chars=preview_chars),
                 )
             )
-            context_sources["attachment_reference"] = [str(item["id"]) for item in attachments]
+            context_sources["attachment_reference"] = [str(item["id"]) for item in documents]
         context_by_anchor = None
         runtime_metadata = {}
         if self.prompt_settings.layout == "layered" and self.prompt_settings.layered_l3:
@@ -928,10 +962,36 @@ class AgentNodes:
                 reference_update["used_memory_ids"] = []
         plan = fit.plan
         plan.metadata.update(fit.metadata(budget))
+        selection = state.get("model_selection") or {}
+        image_parts: list[dict] = []
+        image_warning = None
+        capabilities = self.services.image_capabilities
+        model_key = selection.get("id") or "default"
+        if images:
+            previous_warning = (state.get("memory_trace") or {}).get("image_input_warning")
+            if sum(item["byte_size"] for item in images) > IMAGE_TURN_BYTES:
+                image_warning = "too_large"
+            elif previous_warning in {"unsupported", "unverified"}:
+                image_warning = previous_warning
+            else:
+                supported = selection.get("image_input")
+                if capabilities:
+                    supported = await capabilities.detect(model_key, supported, self.model)
+                if supported is True and reader is not None:
+                    image_data = await reader.read_attachments(
+                        state["user_id"], state["thread_id"], [item["id"] for item in images]
+                    )
+                    image_parts = [
+                        image_block(item["content"], meta["media_type"])
+                        for item, meta in zip(image_data, images, strict=True)
+                    ]
+                else:
+                    image_warning = "unsupported" if supported is False else "unverified"
+        if image_warning:
+            trace["image_input_warning"] = image_warning
         started = perf_counter()
         call_id = uuid4().hex
         step_id = f"{state['run_id']}:step:{call_id[:8]}"
-        selection = state.get("model_selection") or {}
         provider = str(selection.get("id", "")).split("/", 1)[0] or "unknown"
         from app.observability.journal import context_breakdown
 
@@ -941,11 +1001,29 @@ class AgentNodes:
             state.get("personalization_context", ""),
             tool_names,
         )
+        provider_messages = plan.for_provider(
+            self.cache_protocol, self.prompt_settings.cache_breakpoints
+        )
         try:
-            response = await runnable.ainvoke(
-                plan.for_provider(self.cache_protocol, self.prompt_settings.cache_breakpoints),
-                config=config,
-            )
+            try:
+                outbound = (
+                    _with_image_parts(
+                        provider_messages, state["run_id"], image_parts,
+                        unavailable=bool(image_warning),
+                    )
+                    if images else provider_messages
+                )
+                response = await runnable.ainvoke(outbound, config=config)
+            except Exception as error:
+                if not image_parts or not rejects_image_input(error):
+                    raise
+                if capabilities:
+                    capabilities.reject(model_key)
+                trace["image_input_warning"] = "unsupported"
+                response = await runnable.ainvoke(
+                    _with_image_parts(provider_messages, state["run_id"], [], unavailable=True),
+                    config=config,
+                )
         except Exception as error:
             self._journal_call(
                 session_id=state["thread_id"],

@@ -21,6 +21,7 @@ from pydantic import (
     ConfigDict,
     Field,
     SecretStr,
+    StrictBool,
     field_validator,
     model_validator,
 )
@@ -28,6 +29,7 @@ from pydantic import (
 from app.config import LLMSettings
 from app.infrastructure.llm.catalog import EFFORTS, VENDOR_MODELS, ModelItem
 from app.infrastructure.llm.openai_compatible import OpenAICompatibleProvider
+from app.infrastructure.llm.vision import discovered_image_input, documented_image_input
 
 Protocol = Literal["openai", "anthropic"]
 Identifier = str
@@ -75,6 +77,7 @@ class ProviderModel(BaseModel):
     id: str = Field(min_length=1, max_length=128, pattern=r"^[^\s\x00-\x1f]+$")
     name: str | None = Field(default=None, min_length=1, max_length=128)
     context_window: int | None = Field(default=None, ge=1024, le=10_000_000)
+    image_input: StrictBool | None = None
 
 
 class ProviderInput(BaseModel):
@@ -442,6 +445,9 @@ class ProviderStore:
                 known = model.id in VENDOR_MODELS.get(config.template, ())
                 levels = EFFORTS[config.template] if known else ()
                 identifier = provider_id + "/" + model.id
+                image_input = model.image_input
+                if image_input is None:
+                    image_input = documented_image_input(model.id, str(config.base_url))
                 catalog[identifier] = (
                     ModelItem(
                         id=identifier,
@@ -450,6 +456,7 @@ class ProviderStore:
                         context_window=model.context_window or (1_048_576 if known else None),
                         reasoning_levels=levels,
                         default_effort="none" if levels else None,
+                        image_input=image_input,
                     ),
                     ProviderConnection(config, key, model.id),
                 )
@@ -552,6 +559,10 @@ class ProviderStore:
         result = {}
         for row in data[:200]:
             if isinstance(row, dict) and isinstance(row.get("id"), str):
-                model = ProviderModel(id=row["id"], name=row.get("display_name") or row["id"])
+                model = ProviderModel(
+                    id=row["id"],
+                    name=row.get("display_name") or row["id"],
+                    image_input=discovered_image_input(row),
+                )
                 result[model.id] = model
         return list(result.values())

@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { ChevronDown, ChevronRight, CircleAlert, File as FileIcon, History, LoaderCircle, PanelRight, Plus, Send, ShieldCheck, Square, SquarePlus, Trash2, X } from 'lucide-vue-next'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, type TextareaHTMLAttributes } from 'vue'
+import { ChevronDown, ChevronRight, CircleAlert, File as FileIcon, History, Image as ImageIcon, LoaderCircle, PanelRight, Plus, ShieldCheck, Square, SquarePlus, Trash2, X } from 'lucide-vue-next'
 import { activeSession, activeWorkspace, cleanupConflict, cleanupConflictMessage, clearSession, fileRequestId, newChat, retryPlan, runningRequests as requestControllers, runningSessions, runningTurnIds, selectSession, sessions, sessionWorkspace, syncThreadMessages, workspaces, type ChatMode, type RetryPlan, type Session, type Turn, type WorkOptions } from './chat'
 import { readLocal, settings, t, writeLocal } from './preferences'
 import MarkdownText from './MarkdownText.vue'
@@ -8,19 +8,22 @@ import ReasoningTrace from './ReasoningTrace.vue'
 import CopyMessage from './CopyMessage.vue'
 import SessionHistory from './SessionHistory.vue'
 import AgentContextPanel from './AgentContextPanel.vue'
-import { ApiError, memoryScope, streamWorkRequest, threadPath, uploadAttachment, workRequest, type MemoryReceipt, type ModelItem, type ToolReview, type WorkReply, type ToolArtifact } from './workApi'
+import { ApiError, memoryScope, streamWorkRequest, threadPath, uploadAttachment, workRequest, type ImageInputWarning, type MemoryReceipt, type ToolReview, type WorkReply, type ToolArtifact } from './workApi'
 import RunActivityTrace from './RunActivityTrace.vue'
 import ChangedFiles from './ChangedFiles.vue'
-import ModelPicker from './ModelPicker.vue'
 import ConversationRail from './ConversationRail.vue'
 import ConversationStats from './ConversationStats.vue'
 import UserAvatar from './UserAvatar.vue'
 import { brandAsset } from './brand'
 import { callRisk, downloadArtifact, irreversibleCall, riskLabel } from './toolResults'
+import ComposerBox from './composer/ComposerBox.vue'
 import ComposerPalette from './composer/ComposerPalette.vue'
+import ConversationModes from './composer/ConversationModes.vue'
+import ConversationWelcome from './composer/ConversationWelcome.vue'
 import ReferenceChip from './composer/ReferenceChip.vue'
 import { useComposerPalette } from './composer/useComposerPalette'
 import { useComposerCommands } from './composer/useComposerCommands'
+import { useModelSelection } from './composer/useModelSelection'
 import type { PaletteItem } from './composer/types'
 import { beginSessionRequest, finishSessionRequest, liveReplies, liveReasoning, pendingSessionActions, sessionVersion } from './sessionRuns'
 import { ReadGuard } from './readGuard'
@@ -30,48 +33,62 @@ import { searchReferences } from './references/providers'
 import { referenceKey, referencePayload, type ReferenceItem, type ReferenceKind } from './references/types'
 import { replaceToken, unresolvedMentions, type ComposerTrigger } from './references/parser'
 
-const emit = defineEmits<{ memory: [id: string]; graph: [id: string]; evidence: [thread: string, run: string]; memoryReview: []; closeContext: [] }>()
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif'])
+const CLIPBOARD_IMAGE_EXTENSIONS: Record<string, string> = {
+  'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif',
+}
+const IMAGE_FILE_LIMIT = 5 * 1024 * 1024
+const IMAGE_MESSAGE_LIMIT = 20 * 1024 * 1024
+
+function uploadExtension(filename: string) {
+  const dot = filename.lastIndexOf('.')
+  return dot < 0 ? '' : filename.slice(dot).toLowerCase()
+}
+
+function isImageAttachment(filename: string) {
+  return IMAGE_EXTENSIONS.has(uploadExtension(filename))
+}
+
+function imageNotice(warning: ImageInputWarning) {
+  if (warning === 'unsupported') return t(
+    'The selected model cannot understand images. This reply uses the text and any readable documents.',
+    '当前模型无法理解图片。本次回复仅使用文字及可读文档。',
+  )
+  if (warning === 'too_large') return t(
+    'The images exceed 20 MiB in total. This reply uses the text and any readable documents.',
+    '本轮图片合计超过 20 MiB。本次回复仅使用文字及可读文档。',
+  )
+  return t(
+    'Image support could not be verified. This reply uses the text and any readable documents.',
+    '未能确认当前模型可以理解图片。本次回复仅使用文字及可读文档。',
+  )
+}
+
+const emit = defineEmits<{ memory: [id: string]; graph: [id: string]; evidence: [thread: string, run: string]; memoryReview: []; closeContext: []; tother: [] }>()
 const props = defineProps<{ memoryId?: string }>()
 const session = computed(() => sessions.value.find(item => item.id === activeSession.value))
 const mode = ref<ChatMode>(session.value?.mode ?? readLocal('adaptive.chatMode', 'chat'))
 const archived = computed(() => Boolean(session.value?.archived))
 const draft = ref('')
 const files = ref<File[]>([])
+const imagePreviews = ref(new Map<File, string>())
+watch(() => files.value.filter(file => isImageAttachment(file.name)), images => {
+  const previews = new Map<File, string>()
+  for (const file of images) previews.set(file, imagePreviews.value.get(file) ?? URL.createObjectURL(file))
+  for (const [file, url] of imagePreviews.value) if (!previews.has(file)) URL.revokeObjectURL(url)
+  imagePreviews.value = previews
+})
 const historyOpen = ref(false)
 const historyArea = ref<HTMLElement>()
 const historyTrigger = ref<HTMLButtonElement>()
 let disposed = false
 const confirmClear = ref(false)
 const activityOpen = ref(new Set<string>())
-const model = ref(readLocal('adaptive.model', 'auto'))
 const work = ref<WorkOptions>({ approval: readLocal<WorkOptions>('adaptive.workOptions', { approval: 'ask' }).approval })
-const models = ref<ModelItem[]>([])
-const defaultModel = ref<string | null>(null)
-const reasoningLevels = ref(readLocal<Record<string, string>>('adaptive.reasoningLevels', {}))
-const selectedModel = computed(() => models.value.find(item =>
-  item.id === (model.value === 'auto' ? defaultModel.value : model.value),
-))
-// Prefer the saved effort when the model still supports it, otherwise fall back to its default.
-// 优先使用已保存且模型仍支持的强度，否则回退到该模型的默认值。
-const reasoningEffort = computed(() => {
-  const selected = selectedModel.value
-  if (!selected) return undefined
-  const saved = reasoningLevels.value[selected.id]
-  return saved && selected.reasoning_levels.includes(saved) ? saved : selected.default_effort ?? undefined
-})
-/**
- * Persist the reasoning effort chosen for the active model.
- * 保存当前模型所选的思考强度。
- *
- * @param value - Effort id reported by the model picker. / 模型选择器返回的强度标识。
- */
-function setReasoningEffort(value: string) {
-  if (!selectedModel.value) return
-  reasoningLevels.value[selectedModel.value.id] = value
-  writeLocal('adaptive.reasoningLevels', reasoningLevels.value)
-}
+const { model, models, selectedModel, reasoningEffort, setReasoningEffort, loadModels } = useModelSelection()
 const transcript = ref<HTMLElement>()
-const composer = ref<HTMLTextAreaElement>()
+const composerBox = ref<InstanceType<typeof ComposerBox>>()
+const composer = computed(() => composerBox.value?.input)
 const fileInput = ref<HTMLInputElement>()
 const workBusy = computed(() => runningSessions.has(activeSession.value) || pendingSessionActions.has(activeSession.value))
 const workError = ref('')
@@ -84,13 +101,31 @@ const reviewReads = new ReadGuard<string>()
 const selectedReferences = ref<ReferenceItem[]>([])
 const referenceTextConfirm = ref(false)
 const composerArea = ref<HTMLElement>()
-const modelPicker = ref<InstanceType<typeof ModelPicker>>()
 const confirmationArea = ref<HTMLElement>()
 const command = useComposerCommands({ session, mode, model, models, draft, busy: workBusy,
   create: createSession, switchMode, clear: resetDraft, attach: () => fileInput.value?.click(),
-  openModel: () => modelPicker.value?.openModels(), arguments: askCommandArguments,
+  openModel: () => composerBox.value?.openModels(), arguments: askCommandArguments,
   stop: stopCurrent, retry: retryCurrent, error: showWorkError })
 const palette = useComposerPalette(draft, composer, paletteItems, commitPalette)
+const composerInputAttrs = computed<TextareaHTMLAttributes>(() => ({
+  role: 'combobox',
+  'aria-autocomplete': 'list',
+  'aria-haspopup': 'listbox',
+  'aria-expanded': Boolean(palette.trigger.value),
+  'aria-controls': palette.trigger.value ? 'composer-palette-list' : undefined,
+  'aria-activedescendant': palette.trigger.value && palette.items.value.length && !palette.loading.value
+    ? 'composer-option-' + palette.selected.value : undefined,
+  onInput: palette.update,
+  onClick: palette.update,
+  onBlur: () => palette.close(),
+  onKeyup: event => {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') palette.update()
+  },
+  onCompositionstart: palette.compositionStart,
+  onCompositionend: palette.compositionEnd,
+  onKeydown: onComposerKey,
+  onPaste: onPasteImages,
+}))
 const paletteTitle = computed(() => palette.trigger.value?.kind === 'add' ? t('Add and commands', '添加与命令')
   : palette.trigger.value?.kind === 'reference' ? t('References', '引用')
     : palette.trigger.value?.kind === 'argument' ? '/' + palette.trigger.value.command : t('Commands', '命令'))
@@ -110,7 +145,6 @@ function closePanel() {
   panelOpen.value = false
   if (props.memoryId) emit('closeContext')
 }
-watch(model, value => writeLocal('adaptive.model', value))
 watch(work, value => writeLocal('adaptive.workOptions', value), { deep: true })
 watch(mode, value => writeLocal('adaptive.chatMode', value))
 // Switching sessions resets the local draft and mirrors the session mode.
@@ -126,16 +160,14 @@ watch(() => session.value?.mode, value => {
 onMounted(async () => {
   document.addEventListener('pointerdown', closeMenus)
   try {
-    const result = await workRequest<{ items: ModelItem[]; default: string | null }>('/models')
-    models.value = result.items
-    defaultModel.value = result.default
-    if (model.value !== 'auto' && !models.value.some(item => item.id === model.value)) model.value = 'auto'
+    await loadModels()
   } catch (error) {
     showWorkError(error)
   }
 })
 onUnmounted(() => {
   document.removeEventListener('pointerdown', closeMenus)
+  for (const url of imagePreviews.value.values()) URL.revokeObjectURL(url)
   disposed = true
   resetDraft()
 })
@@ -302,6 +334,7 @@ async function refreshReview(target: Session) {
 function applyWorkReply(target: Session, turn: Turn, result: ToolReview | WorkReply) {
   turn.serverRunId = result.run_id
   turn.memoryTrace = result.memory_trace
+  if (turn.files.some(isImageAttachment)) void loadModels().catch(() => {})
   turn.responseSource = result.response_source
   turn.usedMemoryIds = result.used_memory_ids
   if (result.activity) turn.activity = result.activity
@@ -578,6 +611,11 @@ function switchMode(value: ChatMode) {
   mode.value = value
   createSession()
 }
+
+function selectMode(value: ChatMode | 'tother') {
+  if (value === 'tother') emit('tother')
+  else switchMode(value)
+}
 /** Clear the draft, attachments and transient composer errors. / 清空草稿、附件与临时输入区错误。 */
 function resetDraft() {
   draft.value = ''
@@ -656,7 +694,21 @@ const SUPPORTED_UPLOAD_EXTENSIONS = new Set([
   '.txt', '.md', '.markdown', '.csv', '.tsv', '.json', '.jsonl', '.yaml', '.yml',
   '.xml', '.log', '.py', '.js', '.ts', '.html', '.css', '.sql', '.toml', '.ini',
   '.docx', '.pdf', '.pptx',
+  ...IMAGE_EXTENSIONS,
 ])
+
+function onPasteImages(event: ClipboardEvent) {
+  const clipboard = event.clipboardData
+  const images = Array.from(clipboard?.files ?? []).flatMap(file => {
+    const extension = CLIPBOARD_IMAGE_EXTENSIONS[file.type]
+    if (!extension) return []
+    return [isImageAttachment(file.name) ? file
+      : new File([file], 'clipboard-image' + extension, { type: file.type })]
+  })
+  if (!images.length) return
+  if (!clipboard?.getData('text/plain')) event.preventDefault()
+  addFileList(images)
+}
 
 /**
  * Validates count, size and extension, then appends supported files.
@@ -671,19 +723,25 @@ function addFileList(selected: File[]) {
     workError.value = t('Attach at most eight files.', '每次最多添加 8 个文件。')
     return
   }
+  const unsupported = selected.find(file => !SUPPORTED_UPLOAD_EXTENSIONS.has(uploadExtension(file.name)))
+  if (unsupported) {
+    workError.value = t(
+      `Unsupported file type: ${unsupported.name}. Use PNG, JPEG, WebP, still GIF, PDF, DOCX, PPTX or UTF-8 text.`,
+      `不支持的文件类型：${unsupported.name}。请添加 PNG、JPEG、WebP、静态 GIF、PDF、DOCX、PPTX 或 UTF-8 文本。`,
+    )
+    return
+  }
+  const images = [...files.value, ...selected].filter(file => isImageAttachment(file.name))
+  if (images.some(file => file.size > IMAGE_FILE_LIMIT)) {
+    workError.value = t('Each image must be no larger than 5 MiB.', '单张图片不能超过 5 MiB。')
+    return
+  }
   if (selected.some(file => file.size > 32 * 1024 * 1024)) {
     workError.value = t('Each file must be no larger than 32 MiB.', '单个文件不能超过 32 MiB。')
     return
   }
-  const unsupported = selected.find(file => {
-    const dot = file.name.lastIndexOf('.')
-    return dot < 0 || !SUPPORTED_UPLOAD_EXTENSIONS.has(file.name.slice(dot).toLowerCase())
-  })
-  if (unsupported) {
-    workError.value = t(
-      `Unsupported file type: ${unsupported.name}. Use PDF, DOCX, PPTX or UTF-8 text. Save legacy .doc and .ppt files in the newer formats first.`,
-      `不支持的文件类型：${unsupported.name}。请添加 PDF、DOCX、PPTX 或 UTF-8 文本。旧版 .doc 和 .ppt 请先另存为新版格式。`,
-    )
+  if (images.reduce((total, file) => total + file.size, 0) > IMAGE_MESSAGE_LIMIT) {
+    workError.value = t('Images must total at most 20 MiB per message.', '每条消息的图片合计不能超过 20 MiB。')
     return
   }
   workError.value = ''
@@ -978,13 +1036,10 @@ function onComposerKey(event: KeyboardEvent) {
   <div v-if="dragActive" class="drop-overlay" aria-hidden="true">
     <div>{{ t('Drop files to attach', '松开以添加附件') }}</div>
   </div>
-    <section v-if="session" class="conversation" :aria-label="mode === 'work' ? t('Work', '工作') : t('Chat', '聊天')">
+    <section class="conversation" :aria-label="mode === 'work' ? t('Work', '工作') : t('Chat', '聊天')">
       <header class="chat-header">
-        <div class="chat-modes" role="group" :aria-label="t('Conversation mode', '对话模式')">
-          <button type="button" :aria-pressed="mode === 'chat'" @click="switchMode('chat')">{{ t('Chat', '聊天') }}</button>
-          <button type="button" :aria-pressed="mode === 'work'" @click="switchMode('work')">{{ t('Work', '工作') }}</button>
-        </div>
-        <div class="chat-actions">
+        <ConversationModes :mode="mode" @select="selectMode" />
+        <div v-if="session" class="chat-actions">
           <button v-if="!memoryId" class="chat-icon" type="button" :aria-expanded="panelOpen" :aria-label="t('Context monitor', '上下文监控')" :title="t('Context monitor', '上下文监控')" @click="panelOpen = !panelOpen"><PanelRight /></button>
           <div ref="historyArea" class="history-anchor" @keydown.esc.stop="dismissHistory">
             <button ref="historyTrigger" class="chat-icon" type="button" :aria-expanded="historyOpen" :title="t('History', '历史')" :aria-label="t('History', '历史')" @click="historyOpen = !historyOpen; confirmClear = false"><History /></button>
@@ -1004,6 +1059,7 @@ function onComposerKey(event: KeyboardEvent) {
         </div>
       </header>
 
+      <template v-if="session">
       <ConversationRail v-if="!empty" :turns="turns" :scroller="transcript" />
       <div v-if="!empty" ref="transcript" class="transcript" :aria-label="t('Conversation', '对话记录')">
         <article v-for="turn in turns" :key="turn.id" class="chat-turn" :data-run-id="turn.serverRunId">
@@ -1015,6 +1071,9 @@ function onComposerKey(event: KeyboardEvent) {
             <img :src="brandAsset('mark.png')" class="assistant-icon" alt="">
             <div class="assistant-content">
               <header><strong>slothy</strong><time>{{ turn.time }}</time></header>
+              <p v-if="turn.memoryTrace?.image_input_warning" class="image-input-notice" role="status">
+                <ImageIcon aria-hidden="true" />{{ imageNotice(turn.memoryTrace.image_input_warning) }}
+              </p>
               <ReasoningTrace
                 :text="turn.reasoning || liveReasoning[turn.id] || ''"
                 :streaming="workRunning(turn) && !turn.serverReply && !liveReplies[turn.id]"
@@ -1076,10 +1135,7 @@ function onComposerKey(event: KeyboardEvent) {
       </div>
 
       <div v-if="!archived" ref="composerArea" class="composer-region">
-        <div v-if="empty" class="welcome-identity">
-          <img class="welcome-mark" :src="brandAsset('mark.png')" alt="">
-          <h1>{{ mode === 'work' ? t('What should we work on?', '我们要做什么？') : t('What’s on your mind?', '今天想聊点什么？') }}</h1>
-        </div>
+        <ConversationWelcome v-if="empty" :title="mode === 'work' ? t('What should we work on?', '我们要做什么？') : t('What’s on your mind?', '今天想聊点什么？')" />
         <section v-if="command.confirmation.value" ref="confirmationArea" class="composer-command-card" role="region" :aria-label="command.confirmation.value.title">
           <strong>{{ command.confirmation.value.title }}</strong><p>{{ command.confirmation.value.description }}</p>
           <div><button type="button" class="quiet-button" @click="cancelCommand">{{ t('Cancel', '取消') }}</button><button type="button" class="quiet-button" @click="confirmCommand">{{ t('Confirm', '确认') }}</button></div>
@@ -1093,18 +1149,27 @@ function onComposerKey(event: KeyboardEvent) {
           <ul><li v-for="(line, index) in command.notice.value.lines" :key="index">{{ line }}</li></ul>
           <button v-for="artifact in command.notice.value.artifacts" :key="artifact.id" type="button" class="quiet-button" @click="downloadDocument(artifact)"><FileIcon />{{ artifact.name }} · {{ artifact.bytes }} B</button>
         </section>
-        <form class="composer" :class="{ 'composer-with-files': files.length || selectedReferences.length }" @submit.prevent="submit">
-          <ComposerPalette v-if="palette.trigger.value" :items="palette.items.value" :selected="palette.selected.value" :loading="palette.loading.value" :failed="palette.failed.value" :title="paletteTitle" @choose="palette.choose" @hover="palette.selected.value = $event" />
-          <div v-if="selectedReferences.length" class="reference-list composer-references"><ReferenceChip v-for="(item, index) in selectedReferences" :key="referenceKey(item)" :item="item" removable @remove="selectedReferences.splice(index, 1); focusComposer()" @keydown.right.prevent="focusComposer(0)" @keydown.left.prevent="focusReference(Math.max(0, index - 1))" /></div>
-          <textarea ref="composer" v-model="draft" rows="1" role="combobox" aria-autocomplete="list" aria-haspopup="listbox"
-            :aria-expanded="Boolean(palette.trigger.value)" :aria-controls="palette.trigger.value ? 'composer-palette-list' : undefined"
-            :aria-activedescendant="palette.trigger.value && palette.items.value.length && !palette.loading.value ? 'composer-option-' + palette.selected.value : undefined"
-            :placeholder="mode === 'work' ? t('Ask slothy to work…', '使用 slothy 工作…') : t('Ask slothy…', '询问 slothy…')" :aria-label="t('Message slothy', '发消息给 slothy')"
-            @input="palette.update" @click="palette.update" @blur="palette.close()" @keyup.left="palette.update()" @keyup.right="palette.update()"
-            @compositionstart="palette.compositionStart" @compositionend="palette.compositionEnd" @keydown="onComposerKey"></textarea>
-          <ul v-if="files.length" class="attachment-list"><li v-for="(file, index) in files" :key="index"><span>{{ file.name }}</span><button type="button" class="quiet-button" :aria-label="t('Remove attachment', '移除附件')" @click="files.splice(index, 1)"><X /></button></li></ul>
-          <div class="composer-actions">
-            <input ref="fileInput" type="file" multiple hidden @change="addFiles">
+        <ComposerBox ref="composerBox" v-model="draft" v-model:model-id="model"
+          :models="models" :selected-model="selectedModel" :reasoning-effort="reasoningEffort" @effort="setReasoningEffort"
+          :class="{ 'composer-with-files': files.length || selectedReferences.length }"
+          :placeholder="mode === 'work' ? t('Ask slothy to work…', '使用 slothy 工作…') : t('Ask slothy…', '询问 slothy…')"
+          :label="t('Message slothy', '发消息给 slothy')" :input-attrs="composerInputAttrs" :submit-label="t('Send message', '发送消息')"
+          :submit-disabled="workBusy || command.busy.value || Boolean(pendingReview) || !canSend" @submit="submit()">
+          <template #before-input>
+            <ComposerPalette v-if="palette.trigger.value" :items="palette.items.value" :selected="palette.selected.value" :loading="palette.loading.value" :failed="palette.failed.value" :title="paletteTitle" @choose="palette.choose" @hover="palette.selected.value = $event" />
+            <div v-if="selectedReferences.length" class="reference-list composer-references"><ReferenceChip v-for="(item, index) in selectedReferences" :key="referenceKey(item)" :item="item" removable @remove="selectedReferences.splice(index, 1); focusComposer()" @keydown.right.prevent="focusComposer(0)" @keydown.left.prevent="focusReference(Math.max(0, index - 1))" /></div>
+          </template>
+          <template #after-input>
+            <ul v-if="files.length" class="attachment-list">
+              <li v-for="(file, index) in files" :key="index">
+                <img v-if="imagePreviews.has(file)" :src="imagePreviews.get(file)" class="attachment-preview" alt="">
+                <span>{{ file.name }}</span>
+                <button type="button" class="quiet-button" :aria-label="t('Remove attachment', '移除附件')" @click="files.splice(index, 1)"><X /></button>
+              </li>
+            </ul>
+          </template>
+          <template #default>
+            <input ref="fileInput" type="file" :accept="[...SUPPORTED_UPLOAD_EXTENSIONS].join(',')" multiple hidden @change="addFiles">
             <button class="chat-icon composer-add" type="button" :title="t('Commands, files and references', '命令、文件与引用')" :aria-label="t('Commands, files and references', '命令、文件与引用')" :aria-expanded="palette.trigger.value?.kind === 'add'" aria-controls="composer-palette-list" @pointerdown.prevent @click="palette.toggleAdd"><Plus /></button>
             <label v-if="mode === 'work'" class="composer-select approval-select">
               <ShieldCheck aria-hidden="true" />
@@ -1113,19 +1178,25 @@ function onComposerKey(event: KeyboardEvent) {
                 <option value="every">{{ t('Approve each action', '逐项批准') }}</option>
               </select>
             </label>
-            <ModelPicker ref="modelPicker" v-model="model" :items="models" :selected="selectedModel"
-              :effort="reasoningEffort" @effort="setReasoningEffort" />
-            <button v-if="requestControllers.has(activeSession) && runningSessions.has(activeSession)" class="voice-button" type="button" :aria-label="t('Stop run', '停止运行')" @click="stopCurrent"><Square /></button>
-            <button v-else class="voice-button" type="submit" :disabled="workBusy || command.busy.value || Boolean(pendingReview) || !canSend" :aria-label="t('Send message', '发送消息')"><Send /></button>
-          </div>
-        </form>
+          </template>
+          <template v-if="requestControllers.has(activeSession) && runningSessions.has(activeSession)" #submit>
+            <button class="voice-button" type="button" :aria-label="t('Stop run', '停止运行')" @click="stopCurrent"><Square /></button>
+          </template>
+        </ComposerBox>
+        <p v-if="imagePreviews.size && selectedModel?.image_input !== true" class="image-input-notice" role="status">
+          <ImageIcon aria-hidden="true" />
+          {{ selectedModel?.image_input === false
+            ? t('This model cannot understand images. You can send the text or switch models.', '当前模型无法理解图片。可继续发送文字，或切换模型。')
+            : t('Image support will be checked when you send.', '发送时将检测当前模型能否理解图片。') }}
+        </p>
         <ConversationStats :turns="turns" />
         <p v-if="workError" class="voice-status" role="alert">{{ workError }}</p>
         <p v-else-if="workBusy" class="voice-status" role="status">{{ t('Working…', '正在处理…') }}</p>
       </div>
       <p v-else class="archived-notice">{{ t('Archived session', '已归档会话') }}</p>
+      </template>
+      <p v-else class="conversation-empty">{{ t('Select a session or start a new one.', '选择一个会话或新建') }}</p>
     </section>
-    <p v-else class="conversation-empty">{{ t('Select a session or start a new one.', '选择一个会话或新建') }}</p>
     <AgentContextPanel v-if="panelOpen && (session || memoryId)" :session="session" :memory-id="memoryId"
       @graph="id => emit('graph', id)" @evidence="(thread, run) => emit('evidence', thread, run)" @close="closePanel" />
   </main>
@@ -1143,4 +1214,7 @@ function onComposerKey(event: KeyboardEvent) {
 .composer-command-card strong { font-weight: 500; }
 .drop-overlay { position: absolute; inset: 12px; z-index: 30; display: grid; place-items: center; border: 2px dashed var(--accent); border-radius: var(--radius-surface); background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--ink); font-size: var(--type-section); pointer-events: none; }
 .drop-overlay > div { padding: 10px 18px; border-radius: 999px; background: var(--accent-ink); color: var(--surface); }
+.attachment-preview { width: 48px; height: 36px; flex: none; object-fit: cover; border-radius: var(--radius); }
+.image-input-notice { display: flex; align-items: start; gap: 8px; margin-block: 8px; color: var(--muted); font-size: var(--type-sm); }
+.image-input-notice svg { width: 16px; height: 16px; flex: none; }
 </style>

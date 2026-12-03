@@ -7,4 +7,6 @@
 - `profile-evolution.svg`：用户画像演化闭环图。
 - `agent-workflow.mmd`：从当前在线 Agent 图导出，包含可选工具循环。 / Exported online graph with its optional tool loop.
 
-每张图均提供对应或近似的 Mermaid 源文件（`.mmd`）。SVG 可直接插入 Markdown、浏览器和支持 SVG 的文档工具。
+上述 SVG 均提供对应或近似的 Mermaid 源文件（`.mmd`）。
+
+- [Tother 模式早期规划图](tother-mode-plan.zh-CN.svg)记录协作流程、架构取舍与早期界面构想。实际操作见[快速开始](../getting-started.zh-CN.md#tother-协作)。

@@ -43,6 +43,9 @@
 | GET | `/settings/memory` | 已保存与已生效版本、待应用状态和容量 |
 | PATCH | `/settings/memory` | 按 revision 校验更新配置 |
 
+`GET /models` 和服务商发现返回的模型条目包含 `image_input`。`true` 表示支持图片输入，
+`false` 表示不支持，`null` 表示能力未知。服务商模型配置也接受这个字段。
+
 ## 3. 账户
 
 | 方法 | 路径 | 说明 |
@@ -137,6 +140,10 @@ superseded_by, scoring_version`。状态为 `active/archived/superseded/invalida
 
 在同一会话内复用 `file_request_id` 可取得已保存的附件。无法读取的文档返回
 `422 ATTACHMENT_UNREADABLE`。历史轮次可用 `missing: true` 标记缺失附件。
+
+上传静态 PNG、JPEG、WebP 和 GIF 时会校验实际内容，返回图片的 `media_type`，单张最多 5 MiB。
+在 `POST /chat` 的 `attachment_ids` 中传入返回的文件 ID。因模型能力或每轮 20 MiB 的图片上限而
+只发送文本时，`memory_trace.image_input_warning` 记录 `unsupported`、`unverified` 或 `too_large`。
 
 ## 6. 聊天与运行控制
 
@@ -379,3 +386,29 @@ approval_wait_ms/duration_ms/output_bytes/output_chars/artifacts/timed_out/reuse
 用于既有清单复用。未确认返回 409 `CONFIRMATION_REQUIRED`；未完成运行不能压缩。文件名由服务端生成，
 下载沿用产物端点。命令不计工具调用或模型用量；`command_events/reference_events` 只保存本地元数据，
 没有预检时成功率为未知。`/stop` 取消当前请求，`/retry` 可通过既有 resume 接口恢复。
+
+## Tother 协作
+
+开发版提供以下接口，Tother 会话按 `workspace_id` 隔离。生成、批准和继续运行的接口返回 `202`。
+查询运行详情可跟踪任务状态和结果。
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET/POST | `/tother/agents` | 列出已接入 Agent 或注册 A2A Agent Card |
+| PUT/DELETE | `/tother/agents/{agent_id}` | 更新或移除已接入 Agent |
+| GET | `/tother/agents/local` | 发现本机 Agent 并返回接入状态 |
+| POST | `/tother/agents/local/{candidate_id}/connect` | 接入发现的 Agent，安装 Codex 适配器须传 `install_adapter: true` |
+| POST | `/tother/agents/custom` | 校验并接入自定义 ACP，传 `name`、`runner`（`exe` 或 `node`）、绝对路径 `executable` 和可选 `arguments` |
+| DELETE | `/tother/agents/custom/{candidate_id}` | 移除自定义 ACP 适配器 |
+| POST | `/tother/agents/{agent_id}/options` | 读取可用的模型和推理设置 |
+| GET/POST | `/tother/sessions` | 列出会话（可按 `workspace_id` 筛选）或创建会话 |
+| GET | `/tother/sessions/{session_id}` | 读取会话及运行历史 |
+| POST | `/tother/sessions/{session_id}/runs` | 根据目标和参与者生成运行草稿 |
+| GET | `/tother/sessions/{session_id}/runs/{run_id}` | 读取运行、任务和结果 |
+| PUT | `/tother/sessions/{session_id}/runs/{run_id}/draft` | 按当前版本编辑草稿 |
+| POST | `/tother/sessions/{session_id}/runs/{run_id}/approve` | 批准并开始运行 |
+| POST | `/tother/sessions/{session_id}/runs/{run_id}/resume` | 继续符合条件的任务 |
+| POST | `/tother/sessions/{session_id}/runs/{run_id}/discard` | 丢弃草稿 |
+| GET | `/tother/sessions/{session_id}/runs/{run_id}/tasks/{task_id}/changes` | 预览建议的文件变更 |
+| GET | `/tother/sessions/{session_id}/runs/{run_id}/tasks/{task_id}/attempts` | 查看任务的历次尝试 |
+| POST | `/tother/sessions/{session_id}/runs/{run_id}/tasks/{task_id}/action` | 处理指定尝试，包括应用和恢复文件 |

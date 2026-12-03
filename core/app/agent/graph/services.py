@@ -2,12 +2,15 @@
 
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from pydantic import JsonValue
 
 from app.agent.providers import ModelProvider
 from app.personalization.context import ContextBuildResult
+
+if TYPE_CHECKING:
+    from app.infrastructure.llm.vision import ImageCapabilities
 
 # Domain services return JSON snapshots and need not import graph or state types. /
 # 中文：领域服务输出可序列化快照，领域实现无需导入 Graph 或 State。
@@ -175,6 +178,7 @@ class AgentServices:
     prompt_observer: Callable | None = None
     skill_reader: Callable[[], list[dict]] | None = None
     tool_enabled: Callable[[str], bool] | None = None
+    image_capabilities: "ImageCapabilities | None" = None
     reference_reader: Callable | None = None
     identity_reader: Callable | None = None
     reference_metadata_reader: Callable | None = None

@@ -50,6 +50,8 @@ class ThreadLifecycle:
             丢弃会话画像快照的可等待对象。
         journal_deleter: Awaitable dropping one thread's runtime journal. /
             丢弃会话运行日志的可等待对象。
+        workspace_purger: Optional cleanup for workspace data owned by other runtimes. /
+            清理其他运行时工作区数据的可选回调。
     """
 
     def __init__(
@@ -60,6 +62,7 @@ class ThreadLifecycle:
         memory_forgetter: Callable[[str, str], Awaitable[None]],
         profile_resetter: Callable[[str, str], Awaitable[None]],
         journal_deleter: Callable[[str], Awaitable[object]],
+        workspace_purger: Callable[[str], Awaitable[None]] | None = None,
     ) -> None:
         """Bind the cleanup steps. / 绑定清理步骤。
 
@@ -69,12 +72,14 @@ class ThreadLifecycle:
             memory_forgetter: Memory evidence remover. / 记忆证据删除器。
             profile_resetter: Profile snapshot remover. / 画像快照删除器。
             journal_deleter: Runtime journal remover. / 运行日志删除器。
+            workspace_purger: External workspace data remover. / 其他工作区数据删除器。
         """
         self.conversations = conversations
         self.checkpoint_purger = checkpoint_purger
         self.memory_forgetter = memory_forgetter
         self.profile_resetter = profile_resetter
         self.journal_deleter = journal_deleter
+        self.workspace_purger = workspace_purger
 
     async def begin_cleanup(
         self, *, user: str, kind: str, target_id: str, thread_ids: list[str]
@@ -118,6 +123,8 @@ class ThreadLifecycle:
                     await self.conversations.mark_cleanup_step(task["id"], key)
                     done.add(key)
             if kind == "workspace_delete":
+                if self.workspace_purger is not None:
+                    await self.workspace_purger(task["target_id"])
                 await self.conversations.delete_workspace(user, task["target_id"])
             else:
                 await self.conversations.release_thread_cleanup(user, task["threads"])

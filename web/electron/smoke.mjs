@@ -56,6 +56,7 @@ export async function createSmokeBackend({ firstRun = false, handle } = {}) {
       let body = { ok: true }
       if (request.url?.startsWith('/api/v1/workspaces')) body = { items: [{ id: 'personal', name: 'Personal workspace' }], next_offset: null }
       if (request.url?.startsWith('/api/v1/threads')) body = { items: [], next_offset: null }
+      if (request.method === 'GET' && request.url?.startsWith('/api/v1/tother/sessions')) body = []
       if (request.url === '/api/v1/models') body = { items: [], default: null }
       if (request.url === '/api/v1/settings/providers') body = { items: [], templates: [], setup_required: firstRun }
       if (request.url === '/api/v1/account') body = { display_name: null, handle: null, avatar_version: null }

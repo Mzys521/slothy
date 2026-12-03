@@ -13,9 +13,10 @@ import os
 import secrets
 import tempfile
 from collections.abc import AsyncIterator, Callable, Sequence
-from contextlib import aclosing, asynccontextmanager, suppress
+from contextlib import AsyncExitStack, aclosing, asynccontextmanager, suppress
 from functools import cache, partial
 from pathlib import Path
+from sqlite3 import Error as SQLiteError
 from sqlite3 import IntegrityError
 from typing import Annotated, Literal
 from uuid import uuid4
@@ -34,6 +35,7 @@ from pydantic import (
     SecretStr,
     StrictBool,
     StringConstraints,
+    ValidationError,
     model_validator,
 )
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -82,6 +84,7 @@ from app.infrastructure.conversations import CleanupPending, SQLiteConversationS
 from app.infrastructure.directories import WorkspaceDirectories
 from app.infrastructure.llm import OpenAICompatibleProvider
 from app.infrastructure.llm.catalog import ModelItem, configured_models
+from app.infrastructure.llm.vision import ImageCapabilities
 from app.infrastructure.prompt_cache import CachedMemoryReader, ProfileSnapshots
 from app.infrastructure.storage_version import (
     STORAGE_VERSION,
@@ -125,6 +128,7 @@ from app.services.recovery import CheckpointReader, ConversationArchiver, run_st
 from app.services.thread_lifecycle import ThreadLifecycle
 from app.tools.artifacts import ArtifactStore
 from app.tools.contracts import Artifact, ToolOperationError
+from app.tools.image_attachment import IMAGE_UPLOAD_BYTES, image_media_type, read_image_attachment
 from app.tools.read_attachment import (
     MAX_ATTACHMENTS,
     MAX_THREAD_UPLOAD_BYTES,
@@ -132,6 +136,9 @@ from app.tools.read_attachment import (
     read_attachment,
 )
 from app.tools.search import DeepSeekSearch
+from app.tother.api import router as tother_router
+from app.tother.models import TotherError
+from app.tother.service import Tother
 
 logger = logging.getLogger(__name__)
 LOCAL_USER = "local-user"
@@ -373,6 +380,7 @@ class Attachment(BaseModel):
     id: str
     filename: str
     byte_size: int
+    media_type: str | None = None
     # A later clear may remove a file referenced by an older turn; the marker keeps the rest
     # of the page readable instead of invalidating the whole history.
     # 后续清空可能删除旧轮次引用的文件；该标记保证其余历史仍可读，而不是让整页失效。
@@ -1127,7 +1135,16 @@ async def models(request: Request) -> dict:
     """
 
     model = request.app.state.model_name
-    return {"items": list(request.app.state.model_items.values()), "default": model}
+    image_capabilities = request.app.state.image_capabilities
+    return {
+        "items": [
+            item.model_copy(
+                update={"image_input": image_capabilities.known(item.id, item.image_input)}
+            )
+            for item in request.app.state.model_items.values()
+        ],
+        "default": model,
+    }
 
 
 @router.get("/runtime", response_model=RuntimeInfo)
@@ -2413,6 +2430,9 @@ async def delete_workspace(request: Request, workspace_id: Identifier):
     if workspace_id == "personal":
         raise problem(409, "WORKSPACE_PROTECTED", "The personal workspace cannot be deleted.")
     async with request.app.state.workspace_lock:
+        tother = getattr(request.app.state, "tother", None)
+        if tother is not None and await tother.store.workspace_running(workspace_id):
+            raise problem(409, "WORKSPACE_BUSY", "Wait for the active Tother run before deleting.")
         pending_cleanup = await store(request).pending_cleanup_for_workspace(
             LOCAL_USER, workspace_id
         )
@@ -2754,12 +2774,19 @@ async def upload_attachment(
             return existing
     if await conversations.attachment_usage(LOCAL_USER, thread_id) >= MAX_THREAD_UPLOAD_BYTES:
         raise problem(413, "ATTACHMENT_QUOTA", "Conversation uploads exceed 128 MiB.")
+    media_type = image_media_type(filename)
+    limit = IMAGE_UPLOAD_BYTES if media_type else MAX_UPLOAD_BYTES
     with tempfile.SpooledTemporaryFile(max_size=4 * 1024 * 1024) as buffer:
         size = 0
         async for chunk in request.stream():
             size += len(chunk)
-            if size > MAX_UPLOAD_BYTES:
-                raise problem(413, "ATTACHMENT_TOO_LARGE", "Files must be no larger than 32 MiB.")
+            if size > limit:
+                raise problem(
+                    413,
+                    "ATTACHMENT_TOO_LARGE",
+                    "Images must be no larger than 5 MiB." if media_type
+                    else "Files must be no larger than 32 MiB.",
+                )
             buffer.write(chunk)
         if size == 0:
             raise problem(422, "ATTACHMENT_UNREADABLE", "The uploaded file is empty.")
@@ -2769,7 +2796,8 @@ async def upload_attachment(
         # Extraction is CPU-bound and document specific; bound how many run at once.
         # 提取是 CPU 密集且依文档类型的行为；限制同时解析的数量。
         async with request.app.state.attachment_parsing:
-            content = await asyncio.to_thread(read_attachment, filename, data)
+            reader = read_image_attachment if media_type else read_attachment
+            content = await asyncio.to_thread(reader, filename, data)
     except ValueError as error:
         raise problem(422, "ATTACHMENT_UNREADABLE", str(error)) from error
     async with lock_for(request, thread_id):
@@ -2788,7 +2816,7 @@ async def upload_attachment(
             )
             if existing is not None:
                 return existing
-    return {"id": file_id, "filename": filename, "byte_size": size}
+    return {"id": file_id, "filename": filename, "byte_size": size, "media_type": media_type}
 
 
 @router.get("/attachments", response_model=AttachmentList)
@@ -3647,6 +3675,7 @@ async def chat(request: Request, body: ChatInput) -> ChatResult | StreamingRespo
             "effort": body.reasoning_effort or model.default_effort,
             "context_window": window,
             "context_window_source": "catalog" if model.context_window else "default",
+            "image_input": model.image_input,
         }
     if references:
         try:
@@ -3915,6 +3944,7 @@ def create_app(
                 checkpoint.sqlite_path.with_suffix(".workspace.sqlite"),
                 checkpoint.busy_timeout_ms / 1000,
             ) as learning_store,
+            AsyncExitStack() as tother_stack,
         ):
             app.state.conversations = conversations
             app.state.memory_defaults = MemoryConfiguration.model_validate(
@@ -3971,12 +4001,18 @@ def create_app(
                 await evolution.forget_thread(user, thread, already_archived)
 
             app.state.purge_checkpoint = purge_checkpoint_thread
+
+            async def purge_tother_workspace(workspace_id: str) -> None:
+                if app.state.tother is not None:
+                    await app.state.tother.delete_workspace(workspace_id)
+
             app.state.thread_lifecycle = ThreadLifecycle(
                 conversations,
                 checkpoint_purger=purge_checkpoint_thread,
                 memory_forgetter=forget_thread_memory,
                 profile_resetter=app.state.profile_snapshots.reset,
                 journal_deleter=app.state.runtime_journal.delete_session,
+                workspace_purger=purge_tother_workspace,
             )
             app.state.thread_locks = SessionLocks()
             app.state.workspace_lock = asyncio.Lock()
@@ -4156,6 +4192,31 @@ def create_app(
                     return connection.build_provider(effort)
                 return OpenAICompatibleProvider(connection, effort=effort)
 
+            def tother_model(requested: str | None, effort: str | None):
+                model_id = app.state.model_name if requested in (None, "auto") else requested
+                entry = catalog.get(model_id)
+                if entry is None and model_id is not None:
+                    raise TotherError(
+                        422, "MODEL_UNAVAILABLE", "Select a model returned by the models endpoint."
+                    )
+                if effort is not None and (
+                    entry is None or effort not in entry[0].reasoning_levels
+                ):
+                    raise TotherError(
+                        422,
+                        "REASONING_UNAVAILABLE",
+                        "Select a thinking level supported by the model.",
+                    )
+                if entry is None:
+                    if model_provider is not None:
+                        return model_provider.get_chat_model(), None, None
+                    raise TotherError(
+                        503, "MODEL_REQUIRED", "Configure a Slothy model to use Tother."
+                    )
+                item, connection = entry
+                effort = effort or item.default_effort
+                return catalog_provider(connection, effort).get_chat_model(), model_id, effort
+
             def resolved_decision_settings() -> DecisionResolution:
                 """Resolve the decision model through the same adapter the runner uses.
                 / 通过与运行器相同的适配器解析决策模型。
@@ -4229,6 +4290,7 @@ def create_app(
                     memory_reader=app.state.memory_reader,
                     context_builder=BoundedWorkspaceContext(),
                     attachment_reader=conversations,
+                    image_capabilities=app.state.image_capabilities,
                     personalization_gate=conversations.personalization_enabled,
                     profile_snapshot_reader=app.state.profile_snapshots,
                     history_summarizer=partial(summarize_history, summary_provider=provider),
@@ -4270,6 +4332,7 @@ def create_app(
                 """
 
                 catalog.clear()
+                app.state.image_capabilities = ImageCapabilities()
                 if model_provider is None:
                     if os.environ.get("SLOTHY_DESKTOP") != "1":
                         catalog.update(configured_models())
@@ -4360,6 +4423,38 @@ def create_app(
             app.state.registry_for = registry_for
             app.state.reload_models = reload_models
             reload_models()
+
+            async def tother_workspace_exists(workspace_id: str) -> bool:
+                return (
+                    await conversations.get_workspace(LOCAL_USER, workspace_id) is not None
+                    and not await conversations.workspace_cleanup_pending(LOCAL_USER, workspace_id)
+                )
+
+            async def tother_workspace_directory(workspace_id: str) -> tuple[str, Path]:
+                record = await conversations.get_workspace(LOCAL_USER, workspace_id)
+                if record is None:
+                    raise TotherError(404, "WORKSPACE_NOT_FOUND", "Workspace is not available.")
+                try:
+                    return record["name"] or "Personal", app.state.directories.prepare(record)
+                except (ValueError, OSError):
+                    raise TotherError(
+                        409, "WORKSPACE_UNAVAILABLE", "The workspace directory is unavailable."
+                    ) from None
+
+            app.state.tother = None
+            try:
+                app.state.tother = await tother_stack.enter_async_context(
+                    Tother.open(
+                        checkpoint.sqlite_path.with_suffix(".tother.sqlite"),
+                        tother_model,
+                        tother_workspace_exists,
+                        app.state.workspace_lock,
+                        tother_workspace_directory,
+                    )
+                )
+            except (OSError, SQLiteError, ValidationError) as error:
+                logger.warning("Tother storage unavailable (%s)", type(error).__name__)
+
             # Continue cleanups a crash or restart interrupted before the learning worker
             # starts, so a half-cleared session cannot be learned from. / 在学习工作器启动前继续
             # 被崩溃或重启中断的清理，避免从半清空的会话学习。
@@ -4515,6 +4610,7 @@ def create_app(
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(connectors_router, prefix="/api/v1")
+    app.include_router(tother_router, prefix="/api/v1")
     install_composer_routes(
         app, user=LOCAL_USER, require_thread=require_thread, lock_for=lock_for, problem=problem
     )
