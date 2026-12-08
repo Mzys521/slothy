@@ -220,7 +220,7 @@ function updateRoute() {
 /** Retry the startup provider configuration after a failed attempt. / 启动配置失败后重试读取服务商配置。 */
 async function initializeConfiguration() {
   try {
-    await loadProviderSettings()
+    await loadProviderSettings({ signal: isDesktop ? AbortSignal.timeout(20_000) : undefined })
   } catch { /* The startup error stays visible with an explicit retry. */ }
 }
 /** Close the onboarding preview, reset the chat view and route to the workspace. / 关闭引导预览、重置聊天视图并跳转到会话页。 */
@@ -622,7 +622,12 @@ async function loadWorkspaces() {
 // 挂载时初始化路由、配置、工作区与全局监听。
 onMounted(() => {
   updateRoute()
-  void initializeConfiguration()
+  void initializeConfiguration().then(async () => {
+    if (!isDesktop) return
+    // Let Vue render the workspace, onboarding or retry screen before showing the window.
+    await nextTick()
+    window.desktop?.notifyRendererReady?.()
+  })
   void loadAccount().catch(() => {})
   void loadWorkspaces()
   void refreshTotherSessions()

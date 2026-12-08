@@ -7,7 +7,7 @@
 <p align="center"><em>小步迭代，迈向更好未来</em></p>
 
 <p align="center">
-  <img alt="源码版本 0.1.6.1" src="https://img.shields.io/badge/source-0.1.6.1-60DD06" />
+  <img alt="源码版本 0.1.6.2" src="https://img.shields.io/badge/source-0.1.6.2-60DD06" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-95611F" />
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB" />
   <img alt="electron" src="https://img.shields.io/badge/electron-45-47848F" />
@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/Mzys521/slothy/releases/tag/v0.1.6.1"><strong>下载 Slothy 0.1.6.1 修复版（Windows x64）</strong></a> ·
-  <a href="docs/releases/0.1.6.1.md#简体中文">0.1.6.1 发布说明</a> ·
+  <a href="docs/releases/0.1.6.2.md#简体中文">0.1.6.2 发布说明</a> ·
   <a href="CHANGELOG.md">更新日志</a>
 </p>
 
@@ -200,6 +200,7 @@ npm run production:audit                  # 打包资源白名单审查
 | 架构 | [architecture.md](docs/architecture.md) | [architecture.zh-CN.md](docs/architecture.zh-CN.md) |
 | 快速开始 | [getting-started.md](docs/getting-started.md) | [getting-started.zh-CN.md](docs/getting-started.zh-CN.md) |
 | API 参考 | [api.md](docs/api.md) | [api.zh-CN.md](docs/api.zh-CN.md) |
+| 0.1.6.2 发布说明 | [English](docs/releases/0.1.6.2.md#english) | [简体中文](docs/releases/0.1.6.2.md#简体中文) |
 | 0.1.6.1 发布说明 | [English](docs/releases/0.1.6.1.md#english) | [简体中文](docs/releases/0.1.6.1.md#简体中文) |
 | 0.1.6 发布说明 | [English](docs/releases/0.1.6.md#english) | [简体中文](docs/releases/0.1.6.md#简体中文) |
 | 品牌规范 | [brand.md](docs/brand.md) | [brand.md](docs/brand.md#中文) |

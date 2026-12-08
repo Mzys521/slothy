@@ -9,12 +9,10 @@ const { contextBridge, ipcRenderer } = require('electron')
 // Sub-frames never receive the bridge, so embedded content cannot reach IPC.
 // 子框架永远拿不到该桥，从而内嵌内容无法触达 IPC。
 if (process.isMainFrame) {
-  const prefix = '--desktop-api-origin='
-  const apiOrigin = process.argv.find(argument => argument.startsWith(prefix))?.slice(prefix.length)
-
   contextBridge.exposeInMainWorld('desktop', Object.freeze({
     platform: process.platform,
-    apiOrigin,
+    getApiOrigin: () => ipcRenderer.invoke('desktop:get-api-origin'),
+    notifyRendererReady: () => ipcRenderer.send('desktop:renderer-ready'),
     getAppInfo: () => ipcRenderer.invoke('desktop:get-app-info'),
     minimize: () => ipcRenderer.invoke('desktop:minimize'),
     toggleMaximize: () => ipcRenderer.invoke('desktop:toggle-maximize'),

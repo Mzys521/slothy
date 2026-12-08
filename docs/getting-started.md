@@ -201,9 +201,8 @@ npm run production:audit
 
 The build runs four steps: renderer build (`vite build` + `vue-tsc`), backend
 freeze (PyInstaller, `core/desktop/service.spec`), release preparation, and
-NSIS packaging (`electron-builder`). Building the 0.1.6.1 source produces the
-Windows x64 installer at `web/release/slothy/0.1.6.1/slothy-0.1.6.1-x64-Setup.exe`. This folder also holds the
-blockmap and unpacked app. The build output is local.
+NSIS packaging (`electron-builder`). The 0.1.6.2 Windows x64 installer is built at
+`web/release/slothy/0.1.6.2/slothy-0.1.6.2-x64-Setup.exe`. That directory also holds the blockmap and unpacked app.
 
 Useful variants:
 

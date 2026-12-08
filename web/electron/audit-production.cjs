@@ -27,9 +27,10 @@ async function audit(appOutDir) {
   const forbidden = /(?:^|\/)(?:tests?|fixtures|__mocks__|node_modules|src|\.env(?:\.[^/]*)?|vite\.config[^/]*|tsconfig[^/]*|smoke\.[^/]*|dev\.mjs|.*\.map|.*\.sqlite(?:-wal|-shm)?|.*\.db)(?:\/|$)/i
   const invalid = entries.filter(name => forbidden.test(name))
   if (invalid.length) throw new Error('Non-production files in app.asar: ' + invalid.slice(0, 15).join(', '))
-  // These four entries are the minimum runnable desktop application.
-  // 这四项是桌面应用可运行的最小入口集合。
-  for (const name of ['/dist/index.html', '/electron/main.cjs', '/electron/preload.cjs', '/electron/backend.cjs']) {
+  for (const name of [
+    '/dist/index.html', '/electron/main.cjs', '/electron/preload.cjs', '/electron/backend.cjs',
+    '/electron/splash-preload.cjs', '/electron/assets/splash.html', '/electron/assets/icon.png',
+  ]) {
     if (!entries.includes(name)) throw new Error('Missing production entry: ' + name)
   }
   const metadata = JSON.parse(asar.extractFile(archive, 'package.json').toString())

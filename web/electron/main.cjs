@@ -4,12 +4,12 @@
  * 主进程入口：负责窗口创建、后端子进程生命周期、IPC 与请求加固。
  */
 
-const { app, BrowserWindow, clipboard, dialog, ipcMain, net, screen, session, shell } = require('electron')
+const { app, BrowserWindow, WebContentsView, clipboard, dialog, ipcMain, nativeTheme, net, screen, session, shell } = require('electron')
 const path = require('node:path')
 const fs = require('node:fs/promises')
 const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
-const { fileURLToPath } = require('node:url')
+const { fileURLToPath, pathToFileURL } = require('node:url')
 const { startBackend, stopBackend } = require('./backend.cjs')
 const { selectWorkingDirectory } = require('./directory.cjs')
 const { openArtifact } = require('./open-artifact.cjs')
@@ -19,6 +19,7 @@ const { displayVersion } = require('../package.json')
 
 const distDirectory = path.join(__dirname, '..', 'dist')
 const indexFile = path.join(distDirectory, 'index.html')
+const splashFile = path.join(__dirname, 'assets', 'splash.html')
 const devServer = !app.isPackaged ? process.env.VITE_DEV_SERVER_URL : undefined
 let api = new URL(!app.isPackaged && process.env.DESKTOP_API_ORIGIN || desktop.apiOrigin)
 if (!['http:', 'https:'].includes(api.protocol) || api.pathname !== '/' || api.username || api.password) {
@@ -171,16 +172,86 @@ function configureProductionRequests() {
   })
 }
 
-/**
- * Creates the hardened frameless window and loads the dev server or the packaged page.
- *
- * 创建加固后的无边框窗口，并加载开发服务器或打包页面。
- *
- * @returns Resolves once the window is shown. / 窗口显示后完成。
- */
-async function createWindow() {
+function toggleMaximize(window) {
+  if (window?.isMaximized()) window.unmaximize()
+  else window?.maximize()
+  return window?.isMaximized() ?? false
+}
+
+/** Covers the main window with the local startup page and returns its exit transition. */
+async function showSplash(window) {
+  const container = window.contentView
+  const view = new WebContentsView({
+    webPreferences: {
+      // Use a separate session so the desktop's file handler never intercepts splash assets.
+      partition: 'slothy-splash',
+      preload: path.join(__dirname, 'splash-preload.cjs'),
+      sandbox: true,
+      devTools: !app.isPackaged,
+    },
+  })
+  const contents = view.webContents
+  const splashUrl = pathToFileURL(splashFile).href
+  const isSplashFrame = frame => Boolean(frame && !frame.parent && frame.url === splashUrl)
+  const finished = Promise.withResolvers()
+  let disposed = false
+  const resize = () => {
+    const { width, height } = container.getBounds()
+    view.setBounds({ x: 0, y: 0, width, height })
+  }
+  const focus = () => contents.focus()
+  const syncMaximized = () => contents.send('startup:maximized', window.isMaximized())
+  const dispose = () => {
+    if (disposed) return
+    disposed = true
+    finished.resolve()
+    container.removeListener('bounds-changed', resize)
+    window.removeListener('focus', focus)
+    window.removeListener('maximize', syncMaximized)
+    window.removeListener('unmaximize', syncMaximized)
+    window.removeListener('closed', dispose)
+    if (!window.isDestroyed()) container.removeChildView(view)
+    if (!contents.isDestroyed()) contents.close()
+  }
+  contents.ipc.on('startup:window', (event, action) => {
+    if (!isSplashFrame(event.senderFrame) || quitting) return
+    if (action === 'minimize') window.minimize()
+    if (action === 'maximize') toggleMaximize(window)
+    if (action === 'close') window.close()
+  })
+  contents.ipc.on('startup:finished', event => {
+    if (isSplashFrame(event.senderFrame)) finished.resolve()
+  })
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.on('will-navigate', event => event.preventDefault())
+  contents.once('render-process-gone', dispose)
+  view.setBackgroundColor('#00000000')
+  container.addChildView(view)
+  resize()
+  container.on('bounds-changed', resize)
+  window.on('focus', focus)
+  window.on('maximize', syncMaximized)
+  window.on('unmaximize', syncMaximized)
+  window.once('closed', dispose)
+  await contents.loadFile(splashFile)
+  if (quitting || window.isDestroyed()) return
+  window.show()
+  if (window.isFocused()) focus()
+
+  return async () => {
+    if (disposed) return
+    const timeout = setTimeout(finished.resolve, 1000)
+    contents.send('startup:reveal')
+    await finished.promise
+    clearTimeout(timeout)
+    dispose()
+  }
+}
+
+/** Creates the native window used for both startup and the workspace. */
+function createWindow() {
   const area = screen.getPrimaryDisplay().workAreaSize
-  mainWindow = new BrowserWindow({
+  const window = new BrowserWindow({
     ...desktop.window,
     width: Math.min(desktop.window.width, area.width),
     height: Math.min(desktop.window.height, area.height),
@@ -191,6 +262,7 @@ async function createWindow() {
     titleBarStyle: 'hidden',
     roundedCorners: true,
     autoHideMenuBar: true,
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#202b25' : '#dce7dc',
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -199,30 +271,53 @@ async function createWindow() {
       webSecurity: true,
       webviewTag: false,
       devTools: !app.isPackaged,
-      additionalArguments: ['--desktop-api-origin=' + api.origin],
+      focusOnNavigation: false,
     },
   })
-  mainWindow.on('closed', () => { mainWindow = undefined })
-  mainWindow.on('page-title-updated', event => event.preventDefault())
-  mainWindow.on('maximize', () => mainWindow.webContents.send('desktop:maximized', true))
-  mainWindow.on('unmaximize', () => mainWindow.webContents.send('desktop:maximized', false))
-  mainWindow.webContents.setWindowOpenHandler(details => {
+  mainWindow = window
+  const contents = window.webContents
+  window.on('closed', () => { mainWindow = undefined })
+  window.on('page-title-updated', event => event.preventDefault())
+  window.on('maximize', () => contents.send('desktop:maximized', true))
+  window.on('unmaximize', () => contents.send('desktop:maximized', false))
+  contents.setWindowOpenHandler(details => {
     if (isAppPage(details.referrer.url)) openExternal(details.url)
     return { action: 'deny' }
   })
-  mainWindow.webContents.on('will-navigate', (event, url) => {
+  contents.on('will-navigate', (event, url) => {
     if (isAppPage(url)) return
     event.preventDefault()
     openExternal(url)
   })
-  mainWindow.webContents.on('will-attach-webview', event => event.preventDefault())
-  mainWindow.webContents.on('did-fail-load', (_event, code, message, url, isMainFrame) => {
+  contents.on('will-attach-webview', event => event.preventDefault())
+  contents.on('did-fail-load', (_event, code, message, url, isMainFrame) => {
     if (isMainFrame && code !== -3) console.error('Page load failed:', code, message, url)
   })
+  return window
+}
 
-  if (devServer) await mainWindow.loadURL(devServer)
-  else await mainWindow.loadFile(indexFile)
-  mainWindow.show()
+/** Waits for Vue to render the workspace, onboarding or retry screen. */
+async function loadWorkspace(window) {
+  const contents = window.webContents
+  const ready = Promise.withResolvers()
+  const startupIpc = contents.ipc
+  const onReady = event => { if (isAppFrame(event.senderFrame)) ready.resolve() }
+  const onRendererGone = (_event, details) => ready.reject(new Error('Slothy 界面进程已退出 (' + details.reason + ')。'))
+  const onClosed = () => ready.resolve()
+  startupIpc.on('desktop:renderer-ready', onReady)
+  contents.once('render-process-gone', onRendererGone)
+  window.once('closed', onClosed)
+  const deadline = Promise.withResolvers()
+  const timeout = setTimeout(() => deadline.reject(new Error('Slothy 界面初始化超时，请重新打开应用。')), 45_000)
+  try {
+    const load = devServer ? window.loadURL(devServer) : window.loadFile(indexFile)
+    await Promise.race([deadline.promise, Promise.all([load, ready.promise])])
+  } finally {
+    clearTimeout(timeout)
+    startupIpc.removeListener('desktop:renderer-ready', onReady)
+    contents.removeListener('render-process-gone', onRendererGone)
+    window.removeListener('closed', onClosed)
+  }
 }
 
 /**
@@ -233,7 +328,7 @@ async function createWindow() {
  * @param backendHandle - Handle returned by `startBackend` carrying `recovery`. / 携带恢复状态的后端句柄。
  * @returns `true` to restart the backend with the decision applied, `false` to quit. / `true` 表示重启后端应用该决定，`false` 表示退出。
  */
-async function resolveStorageRecovery(backendHandle) {
+async function resolveStorageRecovery(window, backendHandle) {
   const state = backendHandle.recovery ?? {}
   const databases = (state.databases ?? [])
     .map(item => `${item.name}: ${item.status}${item.detail ? ' (' + item.detail + ')' : ''}`)
@@ -242,7 +337,7 @@ async function resolveStorageRecovery(backendHandle) {
   const buttons = keepable
     ? ['继续使用原目录', '备份后重新开始', '退出']
     : ['备份后重新开始', '退出']
-  const { response } = await dialog.showMessageBox({
+  const { response } = await dialog.showMessageBox(window, {
     type: 'warning',
     title: desktop.productName,
     message: '已有业务数据需要确认',
@@ -282,20 +377,38 @@ if (!app.isPackaged && process.env.DESKTOP_USER_DATA) app.setPath('userData', pr
 const ownsInstance = app.requestSingleInstanceLock()
 if (!ownsInstance) app.quit()
 app.on('second-instance', () => {
-  if (mainWindow) { if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.show(); mainWindow.focus() }
+  const window = mainWindow
+  if (!window || quitting) return
+  if (window.isMinimized()) window.restore()
+  if (window.isVisible()) window.focus()
 })
 
 app.whenReady().then(async () => {
   if (!ownsInstance) return
+  const window = createWindow()
+  const cancelStartup = () => { if (!quitting) app.quit() }
+  window.once('closed', cancelStartup)
+  const dismissSplash = await showSplash(window)
+  if (quitting || window.isDestroyed()) return
   if (app.isPackaged || !process.env.DESKTOP_API_ORIGIN) {
-    const start = () => startBackend({ resourcesPath: process.resourcesPath, userData: app.getPath('userData'), development: !app.isPackaged })
+    const start = () => startBackend({
+      resourcesPath: process.resourcesPath,
+      userData: app.getPath('userData'),
+      development: !app.isPackaged,
+      onSpawn: child => { backend = { child } },
+    })
     backend = await start()
+    if (quitting) return
     if (backend.recovery) {
-      if (!await resolveStorageRecovery(backend)) { app.quit(); return }
+      const recovered = await resolveStorageRecovery(window, backend)
+      if (quitting) return
+      if (!recovered) { app.quit(); return }
       // The decision only takes effect when the service reopens its stores.
       // 恢复决定需要服务重新打开存储后才生效。
       await stopBackend(backend)
+      if (quitting) return
       backend = await start()
+      if (quitting) return
     }
     api = new URL(backend.origin)
     backend.child.once('exit', code => {
@@ -324,15 +437,14 @@ app.whenReady().then(async () => {
     if (!isAppFrame(event.senderFrame)) throw new Error('Untrusted IPC sender.')
     return BrowserWindow.fromWebContents(event.sender)
   }
+  ipcMain.handle('desktop:get-api-origin', event => {
+    fromWindow(event)
+    return api.origin
+  })
   // Window-control and trusted-desktop IPC handlers; every one validates the sender frame.
   // 窗口控制与可信桌面 IPC 处理器；每个处理器都会校验发送方 frame。
   ipcMain.handle('desktop:minimize', event => { fromWindow(event)?.minimize() })
-  ipcMain.handle('desktop:toggle-maximize', event => {
-    const window = fromWindow(event)
-    if (window?.isMaximized()) window.unmaximize()
-    else window?.maximize()
-    return window?.isMaximized() ?? false
-  })
+  ipcMain.handle('desktop:toggle-maximize', event => toggleMaximize(fromWindow(event)))
   ipcMain.handle('desktop:is-maximized', event => fromWindow(event)?.isMaximized() ?? false)
   ipcMain.handle('desktop:close', event => { fromWindow(event)?.close() })
   // Directory selection stays in the main process so the renderer only receives a path.
@@ -397,13 +509,30 @@ app.whenReady().then(async () => {
     app.relaunch()
     app.quit()
   })
-  await createWindow()
+  window.setBackgroundColor(desktop.window.backgroundColor)
+  await loadWorkspace(window)
+  if (quitting || window.isDestroyed()) return
+  await dismissSplash()
+  if (quitting || window.isDestroyed()) return
+  window.removeListener('closed', cancelStartup)
+  if (window.isFocused()) window.webContents.focus()
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      void createWindow().catch(error => dialog.showErrorBox('slothy', error.message))
+      const window = createWindow()
+      window.setBackgroundColor(desktop.window.backgroundColor)
+      void loadWorkspace(window).then(() => {
+        if (!quitting && !window.isDestroyed()) {
+          window.show()
+          window.webContents.focus()
+        }
+      }).catch(error => {
+        if (!window.isDestroyed()) window.destroy()
+        dialog.showErrorBox('slothy', error.message)
+      })
     }
   })
 }).catch(error => {
+  if (quitting) return
   console.error(error)
   dialog.showErrorBox('slothy 启动失败', error.message)
   app.quit()
@@ -419,5 +548,5 @@ app.on('before-quit', event => {
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit()
+  if (!quitting && process.platform !== 'darwin') app.quit()
 })

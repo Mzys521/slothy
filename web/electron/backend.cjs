@@ -20,9 +20,10 @@ const { displayVersion, version } = require('../package.json')
  * @param options.resourcesPath - Electron `process.resourcesPath`, used to locate the frozen service. / Electron `process.resourcesPath`，用于定位冻结服务。
  * @param options.userData - Per-user data directory; the backend stores its data under `data/`. / 每用户数据目录，后端数据放在其 `data/` 子目录。
  * @param options.development - Run the Python entry point from the virtualenv instead of the packaged exe. / 为 true 时使用虚拟环境中的 Python 入口而非打包 exe。
+ * @param options.onSpawn - Receives the child immediately so the caller can stop it during startup. / 立即接收子进程，以便启动期间也可以停止。
  * @returns Backend handle with `child`, `origin`, `token`, `recovery` and `getLastError()`. / 后端句柄，包含 `child`、`origin`、`token`、`recovery` 与 `getLastError()`。
  */
-async function startBackend({ resourcesPath, userData, development }) {
+async function startBackend({ resourcesPath, userData, development, onSpawn }) {
   // A fresh random token authorizes every API request for this process lifetime.
   // 每次启动生成随机令牌，仅本次进程生命周期内授权 API 请求。
   const token = randomBytes(32).toString('hex')
@@ -46,6 +47,7 @@ async function startBackend({ resourcesPath, userData, development }) {
   let lastError = ''
   child.stderr.on('data', chunk => { lastError = (lastError + chunk.toString()).slice(-3000) })
   try {
+    onSpawn?.(child)
     // The backend prints a single JSON line `{"event":"listening","port":N}` once bound.
     // 后端绑定端口后会打印一行 JSON：`{"event":"listening","port":N}`。
     const origin = await new Promise((resolve, reject) => {
@@ -83,7 +85,7 @@ async function startBackend({ resourcesPath, userData, development }) {
     }
     if (!ready) throw new Error('slothy 服务未能完成初始化。' + lastError)
     // A missing or older storage marker must never delete business data implicitly; surface
-    // the backend recovery state so the main process can ask the user before loading the UI.
+    // the backend recovery state so the main process can ask the user before opening the workspace.
     // 缺失或过旧的存储标记绝不会隐式删除业务数据；这里把后端的恢复状态交给主进程，先让用户选择。
     let recovery = null
     try {
@@ -111,7 +113,7 @@ async function startBackend({ resourcesPath, userData, development }) {
  * @returns Resolves once the process tree is gone. / 进程树结束后完成。
  */
 async function stopBackend(backend) {
-  if (!backend || backend.child.exitCode !== null) return
+  if (!backend?.child.pid || backend.child.exitCode !== null || backend.child.signalCode !== null) return
   const child = backend.child
   // `taskkill /t` also reaps Python child workers that would otherwise survive.
   // `taskkill /t` 同时清理否则会残留的 Python 子工作进程。

@@ -11,6 +11,10 @@ the four-part Windows version followed by a prerelease suffix.
 
 ## [Unreleased]
 
+## [0.1.6.2] — 2026-12-08
+
+[简体中文 / English release notes](docs/releases/0.1.6.2.md)
+
 ### 新增
 
 - 新增 Tother 多 Agent 工作台。可选工作区和参与者，生成并审批分工，在画布查看任务依赖、执行记录与结果。
@@ -19,6 +23,7 @@ the four-part Windows version followed by a prerelease suffix.
 
 ### 修复
 
+- 启动时直接打开主窗口，以全窗液态玻璃和点状加载环显示准备状态。工作区就绪后在同一窗口淡出，支持系统的减少动态效果设置。
 - 将 Tother 会话和参考文件解析绑定到指定工作区，支持继续可恢复的任务并保留已完成结果。
 - 开始、任务和结束卡片均可拖动。拖动时连接线保持平滑曲线，允许重叠。
 - 移除 Tother 输入框内层的焦点描边，保留外层焦点提示。
@@ -35,6 +40,7 @@ the four-part Windows version followed by a prerelease suffix.
 
 ### Fixed
 
+- Open the main window immediately with a full-window liquid-glass loading screen and a dotted progress ring. Fade into the workspace in the same window and honor the system's reduced-motion setting.
 - Scope Tother sessions and file references to the selected workspace. Resume eligible tasks and preserve completed results.
 - Make start, task, and end cards draggable with smooth connections that can overlap.
 - Keep focus feedback on the outer Tother composer and remove the inner textarea outline.

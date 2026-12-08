@@ -10,11 +10,13 @@ import { createServer } from 'node:http'
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import electron from 'electron'
 import desktop from '../desktop.config.cjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
+const indexUrl = pathToFileURL(path.join(root, 'dist', 'index.html')).href
+const splashUrl = pathToFileURL(path.join(root, 'electron', 'assets', 'splash.html')).href
 
 /**
  * Creates a loopback fake API that answers the endpoints the renderer needs.
@@ -80,7 +82,19 @@ export async function createSmokeBackend({ firstRun = false, handle } = {}) {
  * @returns Resolves when every assertion passed. / 全部断言通过后完成。
  */
 export async function runSmoke({ devServer, backend: testBackend, firstRun = false, verify, inspect, screenshot, viewport } = {}) {
-  const { backend, origin } = testBackend || await createSmokeBackend({ firstRun })
+  // Delay the provider response so startup can be observed before the workspace is ready.
+  const allowConfiguration = Promise.withResolvers()
+  let configurationRequested = false
+  const { backend, origin } = testBackend || await createSmokeBackend({
+    firstRun,
+    async handle(request) {
+      if (request.url === '/api/v1/settings/providers') {
+        configurationRequested = true
+        await allowConfiguration.promise
+      }
+      return false
+    },
+  })
   const userData = await mkdtemp(path.join(tmpdir(), 'slothy-electron-'))
   const env = {
     ...process.env,
@@ -115,15 +129,27 @@ export async function runSmoke({ devServer, backend: testBackend, firstRun = fal
     })
     clearTimeout(timeout)
     const debuggingOrigin = 'http://' + new URL(debugging).host
+    const listTargets = () => fetch(debuggingOrigin + '/json/list').then(response => response.json())
     let target
+    let pages
     for (let attempt = 0; attempt < 80; attempt++) {
-      const pages = await fetch(debuggingOrigin + '/json/list').then(response => response.json())
+      pages = await listTargets()
       target = pages.find(page => page.type === 'page' &&
-        (devServer ? page.url.startsWith(devServer) : page.url.startsWith('file:')))
-      if (target) break
+        (devServer ? page.url.startsWith(devServer) : page.url.split('#')[0] === indexUrl))
+      if (target && (testBackend || configurationRequested)) break
       await new Promise(resolve => setTimeout(resolve, 100))
     }
     assert.ok(target, 'The desktop renderer did not load.')
+    if (!testBackend) {
+      assert.ok(configurationRequested, 'The startup provider configuration was not requested.')
+      assert.ok(pages.some(page => page.url === splashUrl), 'The splash closed before provider configuration was ready.')
+    }
+    allowConfiguration.resolve()
+    for (let attempt = 0; attempt < 50 && pages.some(page => page.url === splashUrl); attempt++) {
+      await new Promise(resolve => setTimeout(resolve, 100))
+      pages = await listTargets()
+    }
+    assert.ok(!pages.some(page => page.url === splashUrl), 'The splash remained after the desktop was ready.')
     socket = new WebSocket(target.webSocketDebuggerUrl)
     await new Promise((resolve, reject) => {
       socket.addEventListener('open', resolve, { once: true })
@@ -227,6 +253,7 @@ export async function runSmoke({ devServer, backend: testBackend, firstRun = fal
     console.log('Desktop smoke passed:', devServer ? 'Vite development' : 'dist/index.html')
     console.log('Verified Vue, preload whitelist, renderer/frame isolation, JSON API, binary upload, SSE, avatar loading and ' + (firstRun ? 'first-run overlay below native window controls.' : 'configured startup without onboarding.'))
   } finally {
+    allowConfiguration.resolve()
     clearTimeout(timeout)
     socket?.close()
     if (child.exitCode === null && child.pid) {

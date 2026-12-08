@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src file:; style-src 'unsafe-inline'">
+    <title>slothy</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        color: light-dark(#263d33, #edf6ed);
+        --surface: light-dark(#dce7dc, #202b25);
+        --edge: light-dark(rgb(255 255 255 / .75), rgb(227 247 232 / .20));
+        --reflection: light-dark(rgb(255 255 247 / .60), rgb(234 255 225 / .23));
+      }
+
+      body { margin: 0; }
+
+      .startup {
+        position: fixed;
+        inset: 0;
+        isolation: isolate;
+        display: grid;
+        place-items: center;
+        overflow: hidden;
+        background: var(--surface);
+        transition: opacity 380ms cubic-bezier(.32, 0, .22, 1);
+        user-select: none;
+      }
+
+      .startup.leaving {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .liquid, .glass {
+        position: absolute;
+        pointer-events: none;
+      }
+
+      .liquid {
+        z-index: -2;
+        inset: -18%;
+        background:
+          radial-gradient(ellipse at 19% 29%, light-dark(#f9faef, #566e56), transparent 51%),
+          radial-gradient(ellipse at 74% 22%, light-dark(#bfd9c9, #487168), transparent 48%),
+          radial-gradient(ellipse at 78% 82%, light-dark(#adc9c4, #274947), transparent 52%),
+          radial-gradient(ellipse at 28% 92%, light-dark(#e7e8c7, #4a593a), transparent 53%);
+        animation: liquid-flow 12s ease-in-out infinite alternate;
+      }
+
+      .glass {
+        z-index: -1;
+        inset: 0;
+        backdrop-filter: blur(24px) saturate(122%);
+        background: linear-gradient(146deg, light-dark(rgb(255 255 255 / .25), rgb(236 253 238 / .08)), transparent 64%);
+        box-shadow: inset 0 1px var(--edge), inset 0 -1px light-dark(rgb(38 62 48 / .14), rgb(215 245 225 / .10));
+      }
+
+      .glass::before {
+        position: absolute;
+        inset: -88% -15% 33% -35%;
+        border-radius: 50%;
+        box-shadow: inset 0 -3px 10px var(--reflection), 0 14px 60px var(--reflection);
+        content: '';
+        animation: reflection-flow 12s ease-in-out infinite alternate;
+      }
+
+      .window-bar {
+        position: absolute;
+        inset: 0 0 auto;
+        display: flex;
+        justify-content: end;
+        block-size: 40px;
+        padding-inline: 4px;
+        -webkit-app-region: drag;
+      }
+
+      .window-bar button {
+        position: relative;
+        inline-size: 42px;
+        margin: 4px 2px;
+        border: 0;
+        border-radius: 7px;
+        color: inherit;
+        background: transparent;
+        -webkit-app-region: no-drag;
+      }
+
+      .window-bar button:hover { background: light-dark(rgb(33 54 43 / .10), rgb(243 252 242 / .13)); }
+      .window-bar button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+      .window-bar [data-window-action="close"]:hover { background: #b3373b; color: white; }
+
+      .window-bar button::before, .window-bar button::after {
+        position: absolute;
+        inset: 50% auto auto 50%;
+        box-sizing: border-box;
+        inline-size: 11px;
+        border-block-start: 1px solid currentColor;
+        transform: translate(-50%, -50%);
+        content: '';
+      }
+
+      .window-bar [data-window-action="maximize"]::before {
+        block-size: 11px;
+        border: 1px solid currentColor;
+        border-radius: 2px;
+      }
+
+      .window-bar button::after { display: none; }
+      .window-bar .is-maximized::before { transform: translate(-65%, -35%) scale(.8); }
+      .window-bar .is-maximized::after {
+        display: block;
+        block-size: 8px;
+        inline-size: 8px;
+        border-inline-end: 1px solid currentColor;
+        transform: translate(-28%, -81%);
+      }
+
+      .window-bar [data-window-action="close"]::before { transform: translate(-50%, -50%) rotate(45deg); }
+      .window-bar [data-window-action="close"]::after {
+        display: block;
+        transform: translate(-50%, -50%) rotate(-45deg);
+      }
+
+      main {
+        display: grid;
+        justify-items: center;
+        gap: 24px;
+      }
+
+      .mascot-glass {
+        box-sizing: border-box;
+        display: grid;
+        place-items: center;
+        inline-size: clamp(144px, 18vmin, 184px);
+        aspect-ratio: 1;
+        border: 1px solid var(--edge);
+        border-radius: 31%;
+        backdrop-filter: blur(18px) saturate(125%);
+        background:
+          radial-gradient(ellipse at 14% 3%, var(--reflection), transparent 59%),
+          linear-gradient(155deg, light-dark(rgb(255 255 255 / .37), rgb(248 255 247 / .15)), transparent);
+        box-shadow:
+          inset 0 -2px 6px light-dark(rgb(255 255 255 / .50), rgb(231 255 237 / .08)),
+          0 18px 45px light-dark(rgb(50 82 62 / .17), rgb(10 24 18 / .23));
+      }
+
+      .mascot {
+        display: block;
+        inline-size: 79%;
+        block-size: auto;
+      }
+
+      .progress {
+        position: relative;
+        inline-size: 30px;
+        block-size: 30px;
+        animation: orbit 1.3s linear infinite;
+      }
+
+      .progress span {
+        position: absolute;
+        inset: 0;
+        transform: rotate(var(--angle, 0deg));
+      }
+
+      .progress span::before {
+        position: absolute;
+        inset-block-start: 1px;
+        inset-inline-start: 13px;
+        inline-size: 4px;
+        block-size: 4px;
+        border-radius: 50%;
+        background: currentColor;
+        content: '';
+      }
+
+      .progress span:nth-child(1) { --angle: -100deg; opacity: .40; }
+      .progress span:nth-child(2) { --angle: -75deg; opacity: .55; }
+      .progress span:nth-child(3) { --angle: -50deg; opacity: .70; }
+      .progress span:nth-child(4) { --angle: -25deg; opacity: .85; }
+
+      @keyframes liquid-flow {
+        from { transform: translate3d(-3%, -1%, 0) rotate(-6deg) scale(1.05); }
+        to { transform: translate3d(4%, 4%, 0) rotate(6deg) scale(1.12); }
+      }
+
+      @keyframes reflection-flow {
+        from { transform: translate3d(-2%, -1%, 0) rotate(-14deg); opacity: .48; }
+        to { transform: translate3d(6%, 7%, 0) rotate(-6deg); opacity: .78; }
+      }
+
+      @keyframes orbit {
+        to { transform: rotate(1turn); }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .startup { transition: none; }
+        .liquid, .glass::before, .progress { animation: none; }
+      }
+
+      @media (forced-colors: active) {
+        .startup { background: Canvas; }
+        .liquid, .glass { display: none; }
+        .mascot-glass { border-color: CanvasText; }
+        .progress span::before { background: CanvasText; forced-color-adjust: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="startup">
+      <div class="liquid" aria-hidden="true"></div>
+      <div class="glass" aria-hidden="true"></div>
+      <header class="window-bar">
+        <button type="button" data-window-action="minimize" data-label-zh="最小化" aria-label="Minimize" title="Minimize"></button>
+        <button type="button" data-window-action="maximize" data-label-zh="最大化" aria-label="Maximize" title="Maximize"></button>
+        <button type="button" data-window-action="close" data-label-zh="关闭" aria-label="Close" title="Close"></button>
+      </header>
+      <main>
+        <div class="mascot-glass">
+          <img class="mascot" src="./icon.png" width="144" height="144" alt="" draggable="false">
+        </div>
+        <div class="progress" role="progressbar" aria-label="Starting Slothy">
+          <span></span><span></span><span></span><span></span><span></span>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

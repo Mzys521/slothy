@@ -40,9 +40,10 @@ let revision = 0
  *
  * @param options - Load options. / 加载选项。
  * @param options.refresh - Bypass request coalescing and fetch fresh data. / 为 true 时跳过请求合并，强制拉取最新数据。
+ * @param options.signal - Cancels a new provider request. / 取消本次新发起的服务商请求。
  * @returns Provider list payload. / 提供商列表载荷。
  */
-export function loadProviderSettings(options: { refresh?: boolean } = {}): Promise<ProviderList> {
+export function loadProviderSettings(options: { refresh?: boolean; signal?: AbortSignal } = {}): Promise<ProviderList> {
   if (pending && !options.refresh) return pending
   // Only the newest revision may write shared state, so late responses cannot win.
   // 只有最新版本号可以写入共享状态，避免迟到响应覆盖新数据。
@@ -51,7 +52,7 @@ export function loadProviderSettings(options: { refresh?: boolean } = {}): Promi
   configurationLoading.value = true
   pending = (async () => {
     try {
-      const result = await workRequest<ProviderList>('/settings/providers')
+      const result = await workRequest<ProviderList>('/settings/providers', 'GET', undefined, { signal: options.signal })
       if (request === revision) {
         providerConfigs.value = result.items
         providerTemplates.value = result.templates

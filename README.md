@@ -7,7 +7,7 @@
 <p align="center"><em>Small Steps Toward A Better Future · 小步迭代，迈向更好未来</em></p>
 
 <p align="center">
-  <img alt="source version 0.1.6.1" src="https://img.shields.io/badge/source-0.1.6.1-60DD06" />
+  <img alt="source version 0.1.6.2" src="https://img.shields.io/badge/source-0.1.6.2-60DD06" />
   <img alt="license" src="https://img.shields.io/badge/license-MIT-95611F" />
   <img alt="python" src="https://img.shields.io/badge/python-3.11%2B-3776AB" />
   <img alt="electron" src="https://img.shields.io/badge/electron-45-47848F" />
@@ -24,7 +24,7 @@
 
 <p align="center">
   <a href="https://github.com/Mzys521/slothy/releases/tag/v0.1.6.1"><strong>Download Slothy 0.1.6.1 for Windows x64</strong></a> ·
-  <a href="docs/releases/0.1.6.1.md#english">0.1.6.1 release notes</a> ·
+  <a href="docs/releases/0.1.6.2.md#english">0.1.6.2 release notes</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -257,6 +257,7 @@ npm run production:audit                  # packaged-asset allowlist audit
 | Architecture | [architecture.md](docs/architecture.md) | [architecture.zh-CN.md](docs/architecture.zh-CN.md) |
 | Getting started | [getting-started.md](docs/getting-started.md) | [getting-started.zh-CN.md](docs/getting-started.zh-CN.md) |
 | API reference | [api.md](docs/api.md) | [api.zh-CN.md](docs/api.zh-CN.md) |
+| 0.1.6.2 release notes | [English](docs/releases/0.1.6.2.md#english) | [简体中文](docs/releases/0.1.6.2.md#简体中文) |
 | 0.1.6.1 release notes | [English](docs/releases/0.1.6.1.md#english) | [简体中文](docs/releases/0.1.6.1.md#简体中文) |
 | 0.1.6 release notes | [English](docs/releases/0.1.6.md#english) | [简体中文](docs/releases/0.1.6.md#简体中文) |
 | Brand guidelines | [brand.md](docs/brand.md) | [brand.md](docs/brand.md#中文) |

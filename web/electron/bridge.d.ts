@@ -5,7 +5,8 @@ declare global {
   interface Window {
     desktop?: Readonly<{
       platform: string
-      apiOrigin: string
+      getApiOrigin(): Promise<string>
+      notifyRendererReady(): void
       getAppInfo(): Promise<{ name: string; version: string; platform: string }>
       minimize(): Promise<void>
       toggleMaximize(): Promise<boolean>

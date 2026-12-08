@@ -19,6 +19,7 @@ module.exports = {
     'electron/directory.cjs',
     'electron/open-artifact.cjs',
     'electron/preload.cjs',
+    'electron/splash-preload.cjs',
     'electron/purge.cjs',
     'electron/assets/**/*',
     desktop.icon,
